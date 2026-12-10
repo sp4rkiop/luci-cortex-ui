@@ -239,6 +239,40 @@ Notes:
   architecture-independent, so a fast `x86_64` config produces the same ipks
   as the MIPS target. Only the kernel modules we dropped are arch-specific.
 
+### Registering this repo as a feed
+
+Use `src-link`, **not** `src-git`. `src-git` clones a URL; a local directory
+with no git remote silently produces an empty feed and then
+`No rule to make target 'package/luci-theme-cortex/compile'`. Confirmed by
+testing on 2026-12-10.
+
+```
+src-link cortex $HOME/cortex-feed
+./scripts/feeds update cortex && ./scripts/feeds install -a -p cortex
+```
+
+Copy the packages into the Linux filesystem first (`~/cortex-feed`). Building
+under `/mnt/d` works but is slow.
+
+### Verified on 2026-12-10
+
+- OpenWrt 24.10 cloned, `./scripts/feeds update -a && install -a` completed,
+  **every prerequisite check passed** on Debian 13.
+- `make defconfig` wrote `.config` and `target/linux/prereq` passed.
+- With `src-link`, **all eight Cortex packages were recognised** and installed
+  into the feed index.
+- **Host compilation works under GCC 14.2**: luci-base's `po2lmo`, `jsmin` and
+  `lemon` all built. The GCC 14 risk did not materialise for host tools.
+- **A package compile alone is not enough.** `luci-base` is a target package
+  (it builds `core.so`), so `make package/luci-theme-cortex/compile` drags in
+  `package/libs/toolchain`, which fails until the cross toolchain exists:
+  `cp: cannot stat '.../toolchain-x86_64_gcc-13.3.0_musl/lib/ld-musl-*.so*'`.
+  Run `make toolchain/install` first. That is the slow part, not a Debian 13
+  problem.
+- `make defconfig` warns `recursive dependency detected! symbol
+  PACKAGE_openappid depends on PACKAGE_openappid` — a known upstream kconfig
+  quirk in the packages feed, not ours, and it still writes `.config`.
+
 ## 10. Known risks
 
 - **Snapshot moves.** A prebuilt ipk can break when LuCI changes. Releases must
