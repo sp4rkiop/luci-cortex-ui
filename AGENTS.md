@@ -209,7 +209,37 @@ look, and for capturing the baseline the theme must match.
 - Never show a raw RPC error or stack trace in the UI. Log with `console.warn`
   and show a plain sentence.
 
-## 9. Known risks
+## 9. Build system (WSL2 / Debian 13)
+
+Build host: WSL2, Debian 13 (trixie), kernel 6.18.58, 12 cores, 15 GB RAM,
+954 GB free. OpenWrt lives in `~/openwrt` inside the Linux filesystem — never
+build under `/mnt/c`, which is slow and not reliably case-sensitive.
+
+`/etc/wsl.conf` has `appendWindowsPath=false`, so no `/mnt/c/...` entries reach
+`$PATH`. Windows paths with spaces break OpenWrt's `make`.
+
+Already installed: build-essential, bc, binutils-gold, bison, ccache, clang,
+file, flex, g++, gawk, gcc-multilib, g++-multilib, gettext, git, libncurses-dev,
+libssl-dev, python3-setuptools, rsync, swig, unzip, wget, zlib1g-dev.
+
+**Missing, install before building:** `subversion`, `which`, `quilt`, `time`,
+`cmake`, `xsltproc`, `asciidoc`. `diffutils` is present (the `diffutils`
+*package* check is the wrong test — `diff` itself is there).
+
+Notes:
+
+- Debian 13 names the ncurses package `libncurses-dev`, not `libncurses5-dev`.
+- `gcc -m32` works even though `dpkg --print-foreign-architectures` is empty,
+  because `gcc-multilib`/`g++-multilib` pull in the 32-bit libraries. So
+  `--add-architecture i386` is not required for cross builds.
+- Host GCC is 14.2. Known OpenWrt issue #15692: `tools/tar` failed to build
+  with GCC 14 on snapshot. ImmortalWrt ships a trixie build script that pins
+  GCC 14 and pulls LLVM 21 from backports, so trixie is workable with care.
+- **Our packages are `PKGARCH:=all`.** An ipk built for any target is
+  architecture-independent, so a fast `x86_64` config produces the same ipks
+  as the MIPS target. Only the kernel modules we dropped are arch-specific.
+
+## 10. Known risks
 
 - **Snapshot moves.** A prebuilt ipk can break when LuCI changes. Releases must
   be dated and pinned.
