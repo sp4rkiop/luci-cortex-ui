@@ -1,0 +1,101 @@
+// Host test of the shared helpers in cortex/data.js (and the ones set.js
+// re-exports): the module is loaded the way LuCI loads it, with stubs.
+// node test.js path/to/data.js
+'use strict';
+/* LuCI's String.prototype.format, enough for %s and %d */
+String.prototype.format = function (...a) { let i = 0; return this.replace(/%[sd]/g, () => String(a[i++])); };
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const L = { toArray: (v) => v == null ? [] : Array.isArray(v) ? v : String(v).split(/\s+/).filter(Boolean), env: {}, resource: (x) => x };
+const mod = new Function('L', 'baseclass', 'rpc', 'poll', 'uci', '_', 'E', 'document', src)(
+	L, { extend: (o) => o }, { declare: () => () => Promise.resolve(null) }, {}, { get: () => null }, (s) => s, () => ({}), {});
+const eq = (a, b, w) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x != y) { console.log('FAIL', w, x, '!=', y); process.exitCode = 1; } };
+eq(mod.ip2n('192.0.2.1'), 3221225985, 'ip2n'); eq(mod.ip2n('256.1.1.1'), null, 'ip2n bad'); eq(mod.ip4num('10.0.0.1'), 167772161, 'alias');
+/* isIp6: the strict IPv6 check (was wanform.js ip6()); isIp: IPv4 or IPv6 */
+for (const a of [ '2001:db8::1', '::', '::1', 'fe80::1:2', '1:2:3:4:5:6:7:8', '::ffff:192.0.2.1', '2001:DB8::A', '1:2:3:4:5:6:7::', '::2:3:4:5:6:7:8' ])
+	eq(mod.isIp6(a), true, `isIp6 ${a}`);
+for (const a of [ '', null, '1::2::3', 'zzzz::1', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', ':1:2:3:4:5:6:7', '1:2:3:4:5:6:7:', '12345::1', '::ffff:256.0.0.1', '192.0.2.1', 'fe80::1%eth0', '[::1]', '2001:db8::/64' ])
+	eq(mod.isIp6(a), false, `isIp6 ${a}`);
+eq([ '192.0.2.1', '2001:db8::1', 'example.net', '' ].map(mod.isIp), [ true, true, false, false ], 'isIp');
+eq(mod.n2ip(3221225985), '192.0.2.1', 'n2ip'); eq(mod.maskOf(24), 0xffffff00, 'mask'); eq(mod.maskOf(0), 0, 'mask0'); eq(mod.maskOf(32), 0xffffffff, 'mask32');
+eq(mod.netOf('192.0.2.77', 24), mod.ip2n('192.0.2.0'), 'netOf'); eq(mod.inCidr('100.100.1.1', mod.TAILNET4), true, 'tailnet4'); eq(mod.inCidr('100.128.0.1', '100.64.0.0/10'), false, 'cgnat out');
+eq(mod.isPrivate4('198.51.100.1'), false, 'public'); eq(mod.isPrivate4('172.31.1.1'), true, 'rfc1918'); eq(mod.isCGNAT('100.64.0.1'), true, 'cgnat');
+eq(mod.isTailnet('fd7a:115c:a1e0::1'), true, 'tailnet6'); eq(mod.isTailnet('2001:db8::1'), false, 'not tailnet6');
+eq(mod.isLinkLocal('fe80::1'), true, 'll'); eq(mod.isULA('fd00::1'), true, 'ula'); eq(mod.isULA('2001:db8::1'), false, 'not ula');
+eq(mod.freqBand(2412), '2g', 'f2'); eq(mod.freqBand(5180), '5g', 'f5'); eq(mod.freqBand(5925), '5g', 'f5 top'); eq(mod.freqBand(5955), '6g', 'f6'); eq(mod.freqBand(0), null, 'f0');
+eq(mod.bandOf({ '.name': 'radio1', hwmode: '11a' }), '5g', 'hwmode'); eq(mod.bandOf({ '.name': 'r', band: '2g' }), '2g', 'band');
+eq(mod.block5(44, 80), [ 36, 48 ], 'b80'); eq(mod.block5(108, 160), [ 100, 128 ], 'b160'); eq(mod.block5(36, 20), [ 36, 36 ], 'b20'); eq(mod.block5(144, 160), null, 'none');
+eq(mod.signalLevel(-55), { word: 'Excellent', tone: 'ok' }, 's1'); eq(mod.signalLevel(-75), { word: 'Fair', tone: 'warn' }, 's3'); eq(mod.signalLevel(-90), { word: 'Poor', tone: 'bad' }, 's4'); eq(mod.signalLevel(null), null, 'snull');
+eq(mod.fibreState({ onu: { state: 'O5' }, halted: true }), 'halted', 'fs halt'); eq(mod.fibreState({ onu: { state: 'O5' } }), 'registered', 'fs reg');
+eq(mod.fibreState({ sync: 'locked' }), 'signal', 'fs sig'); eq(mod.fibreState({ los: true }), 'no-light', 'fs los'); eq(mod.fibreState({ service: { phase: 'no-rxinit' }, onu: { state: 'O5' } }), 'no-rxinit', 'fs rx');
+eq(mod.fibreState({}), 'starting', 'fs start'); eq(mod.fibreState(null), null, 'fs null'); eq(mod.fibreInstalled({ fibre_service: true }), true, 'fi');
+eq(mod.fibreState({ service: { phase: 'halted' } }), 'halted', 'fs halt phase'); eq(mod.fibreState({ service: { phase: 'no-signal' } }), 'no-light', 'fs nosig');
+eq(mod.fibreNote({ service: { phase: 'registering', last: 'arm refused: x' } }), 'arm refused: x', 'fn'); eq(mod.fibreNote({ service: { phase: 'up', last: 'registered' } }), null, 'fn up');
+eq(mod.fibreNote({ service: { phase: 'starting' } }), null, 'fn none'); eq(mod.fibreNote(null), null, 'fn null'); eq(mod.fibreNote({}), null, 'fn nosvc');
+eq(mod.ponDev({ netdev: 'pon1' }), 'pon1', 'pondev'); eq(mod.ponDev(null), 'pon0', 'pondev0'); eq(mod.isPon('pon0.100'), true, 'ispon');
+eq(mod.isMainTable('254'), true, 'mt'); eq(mod.isMainTable(''), true, 'mt2'); eq(mod.isMainTable('100'), false, 'mt3');
+eq(mod.HHMM.test('3:00'), true, 'hh1'); eq(mod.HHMM.test('24:00'), false, 'hh2'); eq(mod.vHHMM(' 03:00 '), null, 'vhh');
+eq(mod.fmtCallDur(65), '1:05', 'cd'); eq(mod.fmtCallDur(3725), '1:02:05', 'cd2'); eq(mod.fmtCallDur(-3), '0:00', 'cd3');
+eq(mod.phoneLabel('line0'), 'Phone port', 'p0'); eq(mod.phoneLabel('webphone'), 'Web Phone', 'pw'); eq(mod.phoneLabel('x'), 'x', 'px');
+eq(mod.callIcon({ direction: 'in', answered: false }), 'phone-missed', 'ci');
+eq(mod.fmtDuration(3725, { long: true }), '1h 2m 5s', 'long'); eq(mod.fmtDuration(93784, { long: true }), '1d 2h 3m 4s', 'long2'); eq(mod.fmtDuration(3725), '1h 2m', 'short');
+eq(mod.linkSpeed(1000), '1 GbE', 'ls'); eq(mod.linkSpeed(100), '100 Mbps', 'ls fe'); eq(mod.linkSpeed(10000), '10 GbE', 'ls 10g'); eq(mod.linkSpeed(1244), '1.244 GbE', 'ls gpon'); eq(mod.linkSpeed(2500), '2.5 GbE', 'ls 2.5g'); eq(mod.splitList([ 'a b', 'c,d' ]), [ 'a', 'b', 'c', 'd' ], 'split'); eq(mod.fmtMs(4.25), '4.3 ms', 'ms');
+eq(mod.ispLogo('24560'), 'https://static.ui.com/asn/24560_101x101.png', 'logo'); eq(mod.ispLogo(null), null, 'logo0');
+eq(mod.rrdPath('h', 'eth0'), '/tmp/rrd/h/interface-eth0/if_octets.rrd', 'rrd'); eq(mod.repoUrl('#x'), 'https://github.com/dtechterminal/g2425g-openwrt#x', 'repo');
+eq(mod.fmtDateTime(0, { tz: 0, format: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } }), '00:00', 'dt');
+eq(mod.classes.length, 14, 'classes'); eq(mod.kindName('router'), 'Router', 'kind');
+eq(mod.fmtKbit(50000), '50.0 Mbps', 'kbit'); eq(mod.fmtMbit(null), '-', 'mbit0');
+/* ago(): the unit follows the rounded value (59.5 minutes is an hour) */
+{
+	const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }), now = Date.now() / 1000;
+	eq(mod.ago(now - 3580), rtf.format(-1, 'hour'), 'ago 3580 s'); eq(mod.ago(now - 3000), rtf.format(-50, 'minute'), 'ago 50 min');
+	eq(mod.ago(now - 86000), rtf.format(-1, 'day'), 'ago 86000 s'); eq(mod.ago(now - 7200), rtf.format(-2, 'hour'), 'ago 2 h');
+	eq(mod.ago(now - 10), 'just now', 'ago now'); eq(mod.ago(0, '-'), '-', 'ago none');
+}
+
+/* cortex/set.js re-exports and its own shared rules */
+if (process.argv[3]) {
+	const TE = class { encode(s) { return Buffer.from(String(s)); } };
+	global.TextEncoder = global.TextEncoder || TE;
+	const set = new Function('L', 'baseclass', 'dom', 'uci', 'ui', 'rpc', 'data', '_', 'E', fs.readFileSync(process.argv[3], 'utf8'))(
+		L, { extend: (o) => o }, {}, { sections: () => [] }, {}, { declare: () => () => Promise.resolve(null) }, mod, (s) => s, () => ({}));
+	/* set.js's address helpers are data.js's */
+	eq([ set.isIp6 === mod.isIp6, set.isIp === mod.isIp, set.ip2n === mod.ip2n, set.v6expand === mod.v6expand ], [ true, true, true, true ], 'set re-exports data.js address helpers');
+	eq(set.IP4.source, mod.IP4.source, 'set.IP4 is data.IP4');
+	for (const a of [ '192.0.2.1', '0.0.0.0', '255.255.255.255', '256.0.0.1', '01.2.3.4', '1.2.3', '', null, '2001:db8::1' ])
+		eq(set.ip2n(a), mod.ip2n(a), `set.ip2n(${a})`);
+	for (const n of [ 0, 3221225985, 4294967295 ]) eq(set.n2ip(n), mod.n2ip(n), `set.n2ip(${n})`);
+	for (const a of [ '2001:db8::1', '::', 'fe80::1:2', '1:2:3:4:5:6:7:8', '1::2::3' ]) eq(set.v6expand(a), mod.v6expand(a), `set.v6expand(${a})`);
+	for (const b of [ 0, 8, 24, 31, 32 ]) eq(set.bits2mask(b), mod.n2ip(mod.maskOf(b)), `bits2mask(${b})`);
+	eq(set.isLocalProto('static'), true, 'static is local'); eq(set.isLocalProto('none'), true, 'none local'); eq(set.isLocalProto(undefined), true, 'unset local');
+	eq(set.isLocalProto('pppoe'), false, 'pppoe'); eq(set.isLocalProto('amneziawg'), false, 'awg'); eq(set.isLocalProto('vxlan'), false, 'vxlan');
+	eq(set.vSSID('x'.repeat(32)), null, 'ssid 32'); eq(set.vSSID('x'.repeat(33)) != null, true, 'ssid 33'); eq(set.vSSID('') != null, true, 'ssid empty');
+	eq(set.vPSK('a'.repeat(64).replace(/a/g, 'f'), 'psk2'), null, 'raw psk'); eq(set.vPSK('f'.repeat(64), 'sae') != null, true, 'raw psk on sae');
+	eq(set.vPSK('12345678', 'sae'), null, 'psk 8'); eq(set.vPSK('1234567', 'psk2') != null, true, 'psk 7');
+	eq(set.vVlan('4094'), null, 'vid'); eq(set.vVlan('0') != null, true, 'vid0'); eq(set.vMtu(''), null, 'mtu empty'); eq(set.vMtu('9001') != null, true, 'mtu max');
+	eq(set.dhcpPool(100, {}), { first: 200, size: 150, last: 349 }, 'pool'); eq(set.dhcpOpts(mod.ip2n('192.0.2.0'), '192.0.2.10', '192.0.2.19'), { start: '10', limit: '10' }, 'opts');
+	eq(set.bits2mask(24), '255.255.255.0', 'bits2mask'); eq(set.bits2mask(0), '0.0.0.0', 'bits2mask0');
+	eq(set.subnet.call(set, { ipaddr: '192.0.2.77', netmask: '255.255.255.0' }), '192.0.2.0/24', 'subnet');
+	eq(set.nextIfName('wg', [ 'wg0', 'wg1' ]), 'wg2', 'nextIfName'); eq(set.isOpen('owe'), true, 'owe open'); eq(set.personal('sae'), true, 'sae personal');
+	eq(set.enc({ encryption: 'psk2+ccmp' }), 'psk2', 'enc'); eq(set.vCountry('IN'), null, 'cc'); eq(set.vCountry('', true) != null, true, 'cc req');
+}
+
+/* cortex/radio.js widths and cortex/chanai.js fallbacks */
+if (process.argv[5]) {
+	const B = { extend: (o) => o };
+	const cui = { BAND: mod.BAND, ago: mod.ago, fmtBytes: mod.fmtBytes };
+	const ch = new Function('L', 'baseclass', 'rpc', 'ui', 'cui', '_', 'E', fs.readFileSync(process.argv[5], 'utf8'))(
+		L, B, { declare: () => () => Promise.resolve(null) }, {}, cui, (s) => s, () => ({}));
+	const radio = new Function('L', 'baseclass', 'uci', 'data', 'set', 'chanai', '_', 'E', fs.readFileSync(process.argv[4], 'utf8'))(
+		L, B, { sections: () => [ { '.name': 'radio0', hwmode: '11g' }, { '.name': 'radio1', hwmode: '11a' } ] }, mod, {}, ch, (s) => s, () => ({}));
+	const modes = [ 'HT20', 'HT40', 'VHT20', 'VHT40', 'VHT80', 'VHT160' ];
+	eq(radio.widths(modes, 'VHT80', false), [ '20', '40', '80' ], 'widths'); eq(radio.widths(modes, 'VHT160', false), [ '20', '40', '80', '160' ], 'widths keeps current');
+	eq(radio.widths(modes, null, true), [ '20', '40', '80', '160' ], 'widths 160'); eq(radio.widths([ 'HT20', 'HT40' ], 'HT40', true), [ '20', '40' ], 'widths HT');
+	eq(radio.devices().map((d) => d.band), [ '2g', '5g' ], 'devices band'); eq(radio.BAND, mod.BAND, 'radio BAND');
+	eq(ch.BAND, mod.BAND, 'chanai BAND'); eq(ch.default2g({ default_2g: [ 1, 5, 9, 13 ] }), [ 1, 5, 9, 13 ], 'default2g'); eq(ch.default2g(null), [ 1, 6, 11 ], 'default2g fallback');
+	eq(ch.edge({ band_edge: null, country: 'IN' }), null, 'edge: daemon says none'); eq(ch.edge({ country: 'IN' }), 5875, 'edge: old daemon'); eq(ch.edge(null, 'IN'), 5875, 'edge: no daemon');
+	eq(ch.w160Ok({ width160: { available: true } }, [ 'VHT80' ]), false, 'w160 not listed'); eq(ch.w160Ok({ width160: { available: true } }, null), true, 'w160 no htmodes');
+	eq(ch.w160Ok({ width160: { available: true } }, [ 'VHT160' ]), true, 'w160'); eq(ch.fmt.ago(0), null, 'chanai ago');
+}
+
+console.log(process.exitCode ? 'FAIL cortex/data.js helpers' : 'ok   cortex/data.js helpers');

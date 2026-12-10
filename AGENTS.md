@@ -1,0 +1,188 @@
+# Working on the Cortex universal port
+
+Read this first. Update it whenever a decision changes or a verified fact is
+revised. Section 4 is the memory that auto-compaction would otherwise lose —
+those facts were established by reading upstream source, not guessed.
+
+## 1. What this project is
+
+Port the Cortex LuCI theme and app from `dtechterminal/luci-cortex` into a
+**universal** package set: a theme plus a trimmed app that works on any router
+running OpenWrt snapshot, with neutral branding, shipped as prebuilt ipks.
+
+Nothing is vendored yet. This directory is the new home. Upstream is read-only
+reference; never edit it.
+
+| Upstream | |
+|---|---|
+| Package feed | https://github.com/dtechterminal/luci-cortex (branch `main`) |
+| Firmware that pins the feed | https://github.com/dtechterminal/g2425g-openwrt |
+| Theme package | `packages/luci-theme-cortex/` |
+| App package | `packages/luci-app-cortex/` |
+
+Licence: the theme and app are **Apache-2.0**; the `cortex-*` services are
+GPL-2.0-only. Keep `LICENSE`, `NOTICE` and the credits from upstream. Bundled
+third-party assets carry their own licences (Google Sans OFL-1.1, Lucide ISC,
+OpenWrt logo CC BY-SA 4.0).
+
+## 2. Decisions — locked 2026-12-10
+
+| Question | Decision |
+|---|---|
+| Scope | Theme **+ app**, trimmed to generic-router segments |
+| LuCI floor | **Snapshot / main only.** No 23.05 or 24.10 support |
+| Delivery | Prebuilt `all`-arch `.ipk` in GitHub Releases, plus feed instructions |
+| Branding | Neutral OpenWrt defaults. Nokia assets dropped |
+| Optional add-ons | **No pages** for packages that are not in OpenWrt firmware |
+| Bundled services | `cortex-common`, `cortex-speedtest`, `cortex-latency`, `cortex-clientid` ship with the app |
+
+`cortex-multiwan` is dropped on my recommendation, not a user rule. mwan3 is the
+OpenWrt-native equivalent and adapts to the theme with zero work (see 4.6), so
+users lose nothing. Easy to reverse.
+
+## 3. Package set
+
+**Shipped — prebuilt `all`-arch ipks**
+
+| Package | Role |
+|---|---|
+| `luci-theme-cortex` | Theme: de-branded, generic rail |
+| `luci-app-cortex` | Trimmed app. `DEPENDS += +cortex-common +cortex-speedtest +cortex-latency +cortex-clientid` |
+| `cortex-common` | Shared ucode helpers |
+| `cortex-speedtest` | Speed test; userspace fallback built in |
+| `cortex-latency` | Latency monitor |
+| `cortex-clientid` | Client names, vendors, device types |
+| `cortex-update` | Update notices — GitHub repo made configurable |
+| `cortex-report` | Redacted issue report — GitHub repo made configurable |
+
+**Dropped**
+
+`cortex-tailscale`, `cortex-amneziawg`, `kmod-amneziawg`, `amneziawg-tools`,
+`cortex-chanai`, `cortex-nas`, `cortex-multiwan`.
+
+## 4. Verified facts — do not re-derive
+
+1. **The theme has no app dependency.** `luci-theme-cortex/Makefile` sets
+   `LUCI_DEPENDS:=+luci-base` only. It ships 32 files, ~222 KB installed.
+2. **LuCI API floor is satisfied on snapshot.** Everything the theme uses exists
+   in `modules/luci-base` on master: `luci.core` (`getuid`, `getspnam`,
+   `get_translations` — a C module built from `src/lib/luci.c` to
+   `/usr/lib/ucode/luci/core.so`), `dispatcher.distname/distversion/luciname/
+   lookup/request_path`, `ctx.authsession`, `L.env.resource_version`,
+   `L.env.dispatchpath` (set in luci-base's own `header.ut`), `.ut` templates.
+3. **Third-party packages adapt with zero work.** `menu-cortex.js`
+   `settingsPages()` walks every category under `admin` at runtime via
+   `ui.menu.getChildren`, skipping only `NOT_SETTINGS`. `groupPages()` matches
+   exact path, then category, then falls through to "Other" — nothing is hidden.
+4. **The page body is themed, not stock LuCI.** `cascade.css` has 580 selectors;
+   27 of 30 probed standard LuCI/CBI classes are covered. **Missing:**
+   `.zoneblk`, `.node-list-header`, `.node-list-description`, `.node-decoration`.
+5. **CSS load order** in `header.ut`: `cascade.css` → the node's own `css` →
+   inline `css`. A package shipping its own CSS still wins.
+6. **mwan3 traced end to end.** It registers `admin/network/mwan3` (6 children)
+   and `admin/status/mwan3` (4 children). Result: Networks › "MultiWAN Manager",
+   Status › "MultiWAN Manager", sub-pages as capsule tabs, its own
+   `view/mwan3/mwan3.css` loading after ours. No theme changes needed.
+7. **The rail is the one real gap.** `RAIL` is a hardcoded list of Cortex views;
+   a rail slot whose node is absent is simply skipped. On a vanilla router the
+   rail collapses to Settings + Logs. `RAIL_ALIAS` targets
+   `settings/wifi` and `settings/management#password` — Cortex paths.
+8. **`cortex-speedtest` splits into two packages** from one Makefile:
+   `kmod-cortex-speedtest` (arch-specific `.ko`) and `cortex-speedtest`
+   (`PKGARCH:=all`). The kmod is **not** in `DEPENDS` and is not autoloaded —
+   the client falls back to its own userspace loop. Ship only the `all` one.
+9. **Every `cortex-*` service is `PKGARCH:=all`** with no `KernelPackage`, except
+   the speedtest kmod and the AmneziaWG pair.
+10. **The theme has no `po/` directory** — its UI strings are English-only.
+11. **Minification is deliberately off** in both Makefiles: jsmin mis-parses
+    nested template literals, csstidy mangles modern CSS. Both use a `perl`
+    comment/whitespace strip in `Build/Prepare` instead. Keep that.
+12. **Branding assets are trademarked, not just cosmetic.** `brand-logo.svg` is
+    Nokia's 2023 wordmark, `favicon.ico` is Nokia's site icon, `router.webp` is
+    a G-2425G product photo. Upstream `NOTICE` states these are **not** covered
+    by the Apache-2.0 licence. The theme already has a user-upload path at
+    `/www/luci-static/cortex-custom/` (`logo.svg`, `logo.png`, `favicon.svg`).
+
+## 5. Hardware vs generic split (app)
+
+Established by tracing every `rpc.declare` object and device keyword across all
+50 app JS files.
+
+**Drop — G-2425G / EcoNet bound**
+
+| Files | Why |
+|---|---|
+| `cortex/hw.js`, `rpcd/ucode/cortex-hw.uc` | `ri` factory record, `/proc/mtd`, PPE switch files, FXS driver paths |
+| `cortex/slot.js` | `g2425g.slot` — slot A/B install |
+| `cortex/voice.js`, `sipua.js`, `set/phone.js`, `webphone.js` | FXS/SIP, voice firmware from the stock slot |
+| GPON branches in `internet`, `management`, `setup`, `topology`, `devices` | `cortex.gpon`, laser calibration |
+| PPE/offload cards in `dashboard`, `internet`, `setup` | EN7528 hardware NAT |
+| `cortex-update`'s asset contract | `ASSET`/`SUMS` pinned to the firmware's release names |
+
+**Keep — generic**
+
+`dashboard`, `topology`, `devices`, `clients`, `ports`, `insights`, `logs`,
+`setup` (generalised), and Settings: Overview, WiFi, Networks, Internet, VPN,
+CyberSecure, Policy Engine (zones/objects/table/routing), Updates, Management.
+Shared: `ui.js`, `set.js`, `data.js`, `chart.js`, `dashw.js`, `fw.js`, `vlan.js`,
+`vlanui.js`, `radio.js`, `tzcountry.js`, `brand.js`, `wg.js`, `wanform.js`.
+`insights` stays — it is gated on `/usr/sbin/nlbw`, and nlbwmon is a real
+OpenWrt package.
+
+## 6. Work plan
+
+- [ ] 1. Stand up the feed in this directory; keep `LICENSE`, `NOTICE`, credits
+- [ ] 2. De-brand the theme (neutral logo/favicon, drop the three Nokia assets)
+- [ ] 3. Generic rail — stock LuCI categories when no Cortex view exists
+- [ ] 4. Cut the hardware layer (section 5)
+- [ ] 5. Cut the optional pages: `set/tailscale-page.js`, `set/awg-page.js`,
+      `set/chanai.js`, `set/storage.js` and their modules + `menu.d` entries
+- [ ] 6. Neutralise `cortex-update` and `cortex-report` repo coupling
+- [ ] 7. Add `po/templates`
+- [ ] 8. CI: build `all`-arch ipks against a dated snapshot, tag the release with
+      the LuCI commit
+- [ ] 9. Verify on a real router (section 7)
+
+## 7. Test router
+
+`10.0.0.1`. Login credentials live in `.local/router.md`, which is git-ignored.
+**Never copy them into a tracked file, a commit, a log or a screenshot.**
+
+**Hard rules — this is a production router:**
+
+- Read-only. Fetch pages over HTTP, read `ubus`/`uci` status, take screenshots.
+- **Never** apply, save, commit or reboot. Never `sysupgrade`, never install or
+  remove a package, never restart a service, never change Wi-Fi or WAN.
+- Do not disturb the network or the internet.
+- Before any write operation, stop and ask.
+
+Testing the theme itself needs a router running our build, which this one is not.
+Use it for **reference only**: how stock LuCI pages and third-party packages
+look, and for capturing the baseline the theme must match.
+
+## 8. Conventions
+
+- Branches: `ui/<topic>`, `fix/<topic>`, `feat/<topic>`, `perf/<topic>`.
+  One pull request per coherent topic; never push to `main`.
+- Commit subject: short, plain English. Body says what changed and why.
+- Any change to shipped files bumps that package's `PKG_RELEASE`.
+- Data hygiene — this repo is public. No passwords, serials, WAN addresses,
+  ISP account data or real hostnames in code, fixtures, screenshots or
+  commit messages. Fixtures use `192.0.2.x`, `198.51.100.x`, `203.0.113.x`,
+  `2001:db8::/32`, `example.net`.
+- ucode: ES modules; no `\s \d \w` inside `[...]`; musl caps regex repeats at 255.
+- Never show a raw RPC error or stack trace in the UI. Log with `console.warn`
+  and show a plain sentence.
+
+## 9. Known risks
+
+- **Snapshot moves.** A prebuilt ipk can break when LuCI changes. Releases must
+  be dated and pinned.
+- `quietApply` in `menu-cortex.js` matches luci.js status strings by exact text.
+  A LuCI wording change silently disables the toast; it falls back to LuCI's own
+  dialog, so this degrades rather than breaks.
+- **The rail is design work, not porting.** The frame was built around eight
+  Cortex views; making it correct on a stock router is the largest unknown.
+- The hardware/generic split came from static tracing. A view may still carry a
+  hidden hardware assumption that only shows on a real router.
+- ~222 KB installed / ~120 KB ipk. Fine on 8 MB+, tight on 4 MB.
