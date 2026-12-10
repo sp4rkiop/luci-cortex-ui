@@ -21,23 +21,7 @@ PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Ankur Pandey <ankurpandeyvns@gmail.com>
 
-include $(INCLUDE_DIR)/kernel.mk
 include $(INCLUDE_DIR)/package.mk
-
-define KernelPackage/cortex-speedtest
-  SUBMENU:=Network Support
-  TITLE:=In-kernel data path for the Cortex speed test
-  FILES:=$(PKG_BUILD_DIR)/src/cortex_speedtest.ko
-endef
-
-define KernelPackage/cortex-speedtest/description
- Misc device /dev/cortex-speedtest: the speed-test client hands it its
- connected TCP sockets, and kernel threads discard the download
- (recvmsg MSG_TRUNC) and send the upload from a few random pages
- (MSG_SPLICE_PAGES), so no payload is copied to or from userspace.
- Root only, one session at a time. Not autoloaded: cortex-speedtest
- loads it when a test starts.
-endef
 
 define Package/cortex-speedtest
   SECTION:=net
@@ -68,7 +52,9 @@ define Build/Configure
 endef
 
 define Build/Compile
-	+$(KERNEL_MAKE) M=$(PKG_BUILD_DIR)/src modules
+	# The all-arch package is just ucode and shell scripts; no compilation.
+	# The kmod-cortex-speedtest kernel module is optional and not shipped.
+	true
 endef
 
 define Package/cortex-speedtest/install

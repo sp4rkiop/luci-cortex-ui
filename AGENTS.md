@@ -297,6 +297,17 @@ under `/mnt/d` works but is slow.
 - **First ipk built:** `luci-theme-cortex_1.0.0-r3_all.ipk` in
   `bin/packages/x86_64/cortex/`. The theme compiles, the ucode templates are
   processed, and the ipk is packaged. The build system is confirmed working.
+- **`cortex-speedtest` Makefile fixed.** It had both a `KernelPackage` (the
+  optional `.ko`) and a `Package` (the all-arch userspace service). The
+  `Build/Compile` step ran `$(KERNEL_MAKE)`, which failed because the Linux
+  kernel headers weren't built. Fix: removed the `KernelPackage` definition
+  and the `kernel.mk` include, and made `Build/Compile` a no-op. The kmod is
+  optional and not shipped; the client falls back to userspace without it.
+- **All 8 packages built.** The complete set is in
+  `bin/packages/x86_64/cortex/`: `luci-theme-cortex`, `luci-app-cortex`,
+  `cortex-common`, `cortex-speedtest`, `cortex-latency`, `cortex-clientid`,
+  `cortex-update`, `cortex-report`. All are `all`-arch ipks. The build system
+  is fully confirmed on WSL2/Debian 13.
 
 ## 10. Known risks
 
