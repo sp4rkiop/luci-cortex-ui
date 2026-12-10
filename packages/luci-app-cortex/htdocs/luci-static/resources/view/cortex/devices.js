@@ -7,7 +7,7 @@
 'require uci';
 'require cortex.set as set';
 'require cortex.radio as radio';
-'require cortex.chanai as chanai';
+
 'require cortex.vlanui as vui';
 
 /*
@@ -375,18 +375,18 @@ return view.extend({
 	settings() {
 		const box = E('div', {}, [ cui.section(null, [ E('span', { 'class': 'u-muted' }, [ _('Loading…') ]) ]) ]);
 
-		Promise.all([ set.useStyles(), uci.load([ 'system', 'network', 'wireless' ]), set.radios(), L.resolveDefault(chanai.status(), null) ])
-			.then(([ , , rinfo, ai ]) => {
+		Promise.all([ set.useStyles(), uci.load([ 'system', 'network', 'wireless' ]), set.radios() ])
+			.then(([ , , rinfo ]) => {
 				const devs = radio.devices(rinfo);
 
-				return radio.load(devs).then((lists) => dom.content(box, this.settingsForm({ rinfo, ai, devs, lists })));
+				return radio.load(devs).then((lists) => dom.content(box, this.settingsForm({ rinfo, devs, lists })));
 			}).catch(
 			(e) => dom.content(box, cui.section(null, [ E('span', { 'class': 'u-bad' }, [ e.message ]) ])));
 
 		return box;
 	},
 
-	/* rad: { rinfo, ai, devs, lists } for the Radios rows (cortex/radio.js) */
+	/* rad: { rinfo, devs, lists } for the Radios rows (cortex/radio.js) */
 	settingsForm(rad) {
 		const sys = uci.sections('system', 'system')[0] || {};
 		const lan = uci.get('network', 'lan') || {};
@@ -401,7 +401,7 @@ return view.extend({
 		const radSaves = [];
 		if (rad?.devs.length) {
 			f.head(_('Radios'));
-			rad.devs.forEach((d) => radSaves.push(radio.rows(f, d, { rinfo: rad.rinfo, ai: rad.ai, lists: rad.lists[d['.name']] })));
+			rad.devs.forEach((d) => radSaves.push(radio.rows(f, d, { rinfo: rad.rinfo, lists: rad.lists[d['.name']] })));
 		}
 		f.head(_('IP Settings'));
 		f.check('override', '', false, _('Network Override'), { help: _('Not available: this router is the gateway of its own network.'), helpPopover: true });

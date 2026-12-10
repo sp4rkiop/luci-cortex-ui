@@ -119,6 +119,18 @@ users lose nothing. Easy to reverse.
 14. **`logo.svg` carries a neutral glyph.** It defines `#glyph` (the header app
     tile in `header.ut`) and `#mark` (the login fallback in `sysauth.ut`), and
     is not trademarked. It is the natural base for a neutral default brand.
+15. **`cortex/chanai.js` was not only the Channel AI page.** It also held the
+    pure Wi-Fi phy math (`radio`, `isDfs`, `dfsOk`, `w160Ok`, `edge`,
+    `default2g`, `blocks`) that `wifi.js`, `radio.js`, `dashboard.js`, `dashw.js`
+    and `setup.js` use for the channel plan and DFS/160 MHz limits. It is now
+    `cortex/phy.js`, trimmed to those helpers; the rpcd layer, the state/error
+    string tables and the page are gone. Every consumer degrades the same way it
+    already did without the package: `dfsOk` false, `w160Ok` false, `caps` null,
+    `blocks` null, `default2g` `[1,6,11]`, `isDfs` the 5250-5730 MHz range.
+16. **The shipped test harnesses still name removed files.** `tests/data/test.js`,
+    `tests/setup/smoke.js` and `tests/ssot/rules.d/*.tsv` reference
+    `cortex/chanai.js` and the dropped pages. They are not installed and will
+    fail; decide whether to repair or drop them before relying on CI.
 
 ## 5. Hardware vs generic split (app)
 
@@ -153,8 +165,13 @@ OpenWrt package.
 - [ ] 2. De-brand the theme (neutral logo/favicon, drop the three Nokia assets)
 - [ ] 3. Generic rail — stock LuCI categories when no Cortex view exists
 - [ ] 4. Cut the hardware layer (section 5)
-- [ ] 5. Cut the optional pages: `set/tailscale-page.js`, `set/awg-page.js`,
-      `set/chanai.js`, `set/storage.js` and their modules + `menu.d` entries
+- [x] 5. Cut the optional pages and their integrations — done 2026-12-10.
+      Deleted `cortex/tailscale.js`, `cortex/awg.js`, `view/cortex/set/chanai.js`,
+      `set/storage.js`, `set/tailscale-page.js`, `set/awg-page.js`; removed the
+      four `menu.d` entries; stripped the integrations from `wifi.js`, `radio.js`,
+      `dashboard.js`, `dashw.js`, `devices.js`, `setup.js`, `cortex-setup.uc`
+      and `cortex-report.uc`. `cortex/chanai.js` became `cortex/phy.js`.
+      `PKG_RELEASE` 16 → 17.
 - [ ] 6. Neutralise `cortex-update` and `cortex-report` repo coupling
 - [ ] 7. Add `po/templates`
 - [ ] 8. CI: build `all`-arch ipks against a dated snapshot, tag the release with

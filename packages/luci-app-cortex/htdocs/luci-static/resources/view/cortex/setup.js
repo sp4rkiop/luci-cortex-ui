@@ -10,7 +10,7 @@
 'require cortex.hw as hw';
 'require cortex.wan as wan';
 'require cortex.vlanui as vui';
-'require cortex.chanai as chanai';
+'require cortex.phy as phy';
 'require cortex.radio as radio';
 'require cortex.update as upd';
 'require cortex.speedtest as speedtest';
@@ -137,8 +137,8 @@ return view.extend({
 			set.ports(),
 			set.ifaces(),
 			set.quiet(data.load(false, { bandwidth: false }), null),
-			chanai.status(),
-			chanai.settings(),
+			null,
+			null,
 			hw.offload(),
 			upd.status(),
 			speedtest.schedule(),
@@ -240,7 +240,6 @@ return view.extend({
 			wkey: aps.filter((s) => s && personal(enc(s)))[0]?.key || '',
 			wenc: personal(enc(aps.filter(Boolean)[0])) ? enc(aps.filter(Boolean)[0]) : SEC[0][0],
 			bands: this.radios.filter((d, i) => !on(d.disabled) && aps[i] && !on(aps[i].disabled)).map((d) => d['.name']),
-			chanai: aiSettings ? !!aiSettings.enabled : null,
 			offload: fwd?.flow_offloading == '1',
 			hwnat: this.ppe.driver && ppeNext == 'on' && fwd?.flow_offloading == '1' && fwd?.flow_offloading_hw == '1',
 			ppeNext: ppeNext,
@@ -605,7 +604,7 @@ return view.extend({
 		   (its own HT/VHT family, 160 MHz only when the phy check passes) */
 		const ok80 = (d) => {
 			const modes = this.rinfo[d['.name']]?.iwinfo?.htmodes || [];
-			const caps = chanai.caps(chanai.radio(this.ai, d['.name']), this.rinfo[d['.name']]?.iwinfo, d.band, !!this.ai);
+			const caps = null;
 			const widths = radio.widths(modes, null, caps?.w160.available).map(Number);
 
 			return { max: widths.length ? Math.max(...widths) : null, caps };
@@ -623,7 +622,6 @@ return view.extend({
 				key: c.wkey,
 				enc: c.wenc,
 				bands: c.bands.length ? c.bands : this.radios.map((d) => d['.name']),
-				chanai: c.chanai == null ? null : (this.first ? true : c.chanai),
 				...Object.fromEntries(this.radios.map((d) => [ `ssid_${d['.name']}`, (c.wifiSplit && c.ssids[d['.name']]) || (d.band == '2g' ? c.ssid : `${c.ssid}-${(BAND[d.band] || d.band).replace(/[ .]|GHz/g, '')}G`) ]))
 			}),
 			build: (f, d) => {
@@ -661,9 +659,6 @@ return view.extend({
 				f.text(_('This router\'s radios'), E('ul', { 'class': 'u-wiz-caps' }, lines), { show: (v) => v.on,
 					help: _('What the hardware and the radio rules allow here. Channels and widths are chosen automatically; you can fine-tune them later under Settings › WiFi.') });
 
-				if (d.chanai != null)
-					f.check('chanai', _('Channel AI'), d.chanai, _('Keep each radio on the quietest channel'), { toggle: true, icon: 'sparkles', show: (v) => v.on,
-						help: _('Checks the channels at night and moves a radio to a quieter one when it clearly helps, but never while a device is busy or a call is going on. Recommended where many neighbours have WiFi.') });
 
 				f.fold(_('Security'));
 				f.select('enc', _('Security'), d.enc, SEC, { adv: true, show: (v) => v.on,
@@ -702,8 +697,6 @@ return view.extend({
 					put('disabled', null);
 				}
 
-				if (v.chanai != null && c.chanai != null && v.on && v.chanai != c.chanai)
-					this.tasks.push(() => chanai.setSettings({ enabled: v.chanai }));
 			},
 			review: (v) => {
 				if (!v.on)
@@ -717,7 +710,6 @@ return view.extend({
 
 				if (v.key != c.wkey) out.push([ _('WiFi password'), _('Changed') ]);
 				if (v.enc != c.wenc) out.push([ _('WiFi security'), set.SEC_NAME[v.enc] ]);
-				if (v.chanai != null && c.chanai != null && v.chanai != c.chanai) out.push([ _('Channel AI'), v.chanai ? _('On') : _('Off') ]);
 
 				const same = c.wifiOn && v.key == c.wkey && v.enc == c.wenc && JSON.stringify(used.map((r) => r['.name'])) == JSON.stringify(c.bands) &&
 					used.every((r) => c.ssids[r['.name']] == (v.split == 'split' && this.radios.length > 1 ? v[`ssid_${r['.name']}`] : v.ssid));

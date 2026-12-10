@@ -209,7 +209,7 @@ echo "dropbear log (newest 60 lines):"; logread -e dropbear 2>/dev/null | tail -
 	phase('wifi');
 	section('wireless (netifd)', call('network.wireless', 'status'));
 	section('iwinfo', run('iwinfo; for i in $(iwinfo | sed -n "s/^\\([^ ]*\\) .*ESSID.*/\\1/p"); do echo "--- $i stations: $(iwinfo $i assoclist 2>/dev/null | grep -c dBm)"; done'));
-	section('channel AI', call('cortex.chanai', 'status'));
+
 
 	phase('offload');
 	section('hardware NAT (econet-eth parameters)', run('cd /sys/module/econet_eth/parameters 2>/dev/null && for f in *; do printf "%s=%s\\n" "$f" "$(cat $f 2>/dev/null)"; done'));

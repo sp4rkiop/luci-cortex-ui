@@ -2,7 +2,7 @@
 // wizard (view cortex/setup) that LuCI's own calls do not cover.
 //
 //   status   -> { done, how, reason, flavour, password_set,
-//                 features: { chanai, update, speedtest, adblock, upnp, dropbear },
+//                 features: { update, speedtest, adblock, upnp, dropbear },
 //                 ppe: { driver, active, next, recovered } }
 //     done:         setup is finished (cortex.setup.done = 1)
 //     how:          completed | skipped (set by set_done), else null
@@ -119,7 +119,6 @@ const methods = {
 				flavour: flavour(),
 				password_set: password_set(),
 				features: {
-					chanai: access(P('/usr/sbin/cortex-chanai'), 'x') == true,
 					update: access(P('/etc/config/cortex-update')) == true,
 					speedtest: access(P('/etc/config/cortex-speedtest')) == true,
 					adblock: access(P('/etc/config/adblock-fast')) == true,

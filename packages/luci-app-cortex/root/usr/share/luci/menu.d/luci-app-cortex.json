@@ -122,18 +122,6 @@
 			"acl": [ "luci-app-cortex" ]
 		}
 	},
-	"admin/settings/wifi/chanai": {
-		"action": {
-			"type": "view",
-			"path": "cortex/set/chanai"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex", "cortex-chanai" ],
-			"fs": {
-				"/usr/sbin/cortex-chanai": "executable"
-			}
-		}
-	},
 	"admin/settings/networks": {
 		"title": "Networks",
 		"order": 3,
@@ -187,19 +175,6 @@
 			"acl": [ "luci-app-cortex" ]
 		}
 	},
-	"admin/settings/storage": {
-		"title": "Storage",
-		"order": 8,
-		"action": {
-			"type": "view",
-			"path": "cortex/set/storage"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex", "cortex-nas" ],
-			"fs": { "/usr/sbin/cortex-nas": "executable" }
-		}
-	},
-
 	"admin/settings/policy": {
 		"title": "Policy Engine",
 		"order": 10,
@@ -331,34 +306,6 @@
 		},
 		"depends": {
 			"acl": [ "luci-app-cortex", "luci-app-cortex-setup" ]
-		}
-	},
-	"admin/services/tailscale": {
-		"title": "Tailscale",
-		"order": 60,
-		"action": {
-			"type": "view",
-			"path": "cortex/set/tailscale-page"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex", "cortex-tailscale" ],
-			"fs": {
-				"/usr/libexec/cortex-tailscale": "executable"
-			}
-		}
-	},
-	"admin/network/amneziawg": {
-		"title": "AmneziaWG",
-		"order": 60,
-		"action": {
-			"type": "view",
-			"path": "cortex/set/awg-page"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex", "cortex-amneziawg" ],
-			"fs": {
-				"/usr/bin/awg": "executable"
-			}
 		}
 	}
 }

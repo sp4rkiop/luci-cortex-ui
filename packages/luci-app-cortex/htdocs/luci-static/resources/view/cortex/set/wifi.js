@@ -6,7 +6,7 @@
 'require cortex.data as data';
 'require cortex.set as set';
 'require cortex.ui as cui';
-'require cortex.chanai as chanai';
+'require cortex.phy as phy';
 'require cortex.radio as radio';
 'require cortex.vlan as vlan';
 'require cortex.vlanui as vui';
@@ -16,7 +16,7 @@
  * more radios: OpenWrt keeps one wifi-iface per radio) and the radios
  * (wifi-device: channel, width, power), and the Channel Plan (the radios'
  * chanlist). Edits are staged as UCI changes. The radios' DFS and 160 MHz
- * limits come from Channel AI's phy readout (cortex/chanai.js) when it is
+ * limits come from Channel AI's phy readout (cortex/phy.js) when it is
  * installed. Licensed to the public under the Apache License 2.0.
  */
 
@@ -87,15 +87,12 @@ function blocksOf(fl, band, w, blocks) {
 
 return view.extend({
 	load() {
-		return Promise.all([ set.useStyles(), uci.load([ 'wireless', 'network', 'firewall' ]), set.radios(), data.load(),
-			chanai.status(), chanai.available() ]).then((r) =>
+		return Promise.all([ set.useStyles(), uci.load([ 'wireless', 'network', 'firewall' ]), set.radios(), data.load() ]).then((r) =>
 			Promise.all(uci.sections('wireless', 'wifi-device').map((d) => set.freqs(d['.name']))).then((f) => r.concat([ f ])));
 	},
 
-	render([ , , radios, snap, aiStatus, aiPage, freqs ]) {
+	render([ , , radios, snap, freqs ]) {
 		this.rinfo = radios || {};
-		this.ai = aiStatus;
-		this.aiPage = aiPage;
 		this.cpEdit = {};
 		this.freq = {};
 		uci.sections('wireless', 'wifi-device').forEach((d, i) => this.freq[d['.name']] = (freqs || [])[i] || []);
@@ -119,14 +116,10 @@ return view.extend({
 		return radio.devices(this.rinfo);
 	},
 
-	/* Channel AI's view of a radio (null when it is not installed) */
-	aiRadio(name) {
-		return chanai.radio(this.ai, name);
-	},
-
-	/* DFS / 160 MHz limits of a 5 GHz radio, from the phy (cortex/chanai.js) */
-	caps(d) {
-		return chanai.caps(this.aiRadio(d['.name']), this.rinfo[d['.name']]?.iwinfo, d.band, !!this.ai);
+	/* No phy readout: the DFS and 160 MHz limits stay unknown, so DFS counts
+	   as unusable and 160 MHz is not offered. The saved channel is kept. */
+	caps() {
+		return null;
 	},
 
 	/*
@@ -240,10 +233,10 @@ return view.extend({
 			if (!fl.length)
 				return E('div', { 'class': 'u-cp-band' }, [ head([]), E('div', { 'class': 'u-muted' }, [ _('The driver did not report a channel list.') ]) ]);
 
-			const ai = this.aiRadio(name);
+			const ai = null;
 			const caps = this.caps(d);
-			const dfsOk = chanai.dfsOk(ai);
-			const edge = chanai.edge(ai, d.country);
+			const dfsOk = phy.dfsOk(ai);
+			const edge = phy.edge(ai, d.country);
 			const curW = +(widthOf(d.htmode) || 20);
 			/* the same widths the radio editor offers, 2.4 GHz up to 40 MHz */
 			const widths = this.widths(d).map(Number).filter((w) => d.band != '2g' || w <= 40);
@@ -251,7 +244,7 @@ return view.extend({
 			const live = !on(d.disabled);
 			const off = this.excluded(d, fl);
 			const flag = (c, f) => (c.flags || []).indexOf(f) >= 0;
-			const dfs = (c) => d.band == '5g' && chanai.isDfs(ai, c.channel, c.mhz);
+			const dfs = (c) => d.band == '5g' && phy.isDfs(ai, c.channel, c.mhz);
 			const why = (cs, w) => {
 				for (const c of cs) {
 					if (c.restricted || flag(c, 'no_ir')) return _('Transmitting is not allowed here');
@@ -275,7 +268,7 @@ return view.extend({
 				return E('span', { 'class': `u-cp-c u-cp-${st}`, 'style': `grid-column:${col(cs[0].channel) + 2} / span ${cs.length}`,
 					'title': `${label} · ${w} MHz · ${used ? _('In Use') : bad ? `${_('Not available')}: ${bad}` : out ? _('Left out') : st == 'dfs' ? `${_('Enabled')} · ${_('DFS')}` : _('Enabled')}` });
 			};
-			const blocks = chanai.blocks(this.ai);
+			const blocks = phy.blocks(null);
 			const rows = widths.map((w) => [ E('span', { 'class': 'u-cp-w' }, [ `${w} MHz` ]), ...blocksOf(fl, d.band, w, blocks).map((b) => cell(b, w)) ]);
 			const lo = Math.min(...fl.map((c) => c.mhz)), hi = Math.max(...fl.map((c) => c.mhz));
 			const toggle = (c) => {
@@ -294,10 +287,8 @@ return view.extend({
 			};
 			const notes = [
 				curC != null && off.has(curC) ? _('Channel %d is set in the radio editor and is left out. Pick another channel, or Auto, in the radio editor.').format(curC) : null,
-				d.band == '2g' ? this.note2g(fl, off) : null,
 				off.size && !blocksOf(fl, d.band, curW, blocks).some((b) => !why(b, curW) && !b.some((c) => off.has(c.channel))) ?
-					_('At %d MHz no whole channel block is left on, so Auto channel and Channel AI have nothing to choose from.').format(curW) : null,
-				caps?.dfs.text, caps?.w160.text
+					_('At %d MHz no whole channel block is left on, so Auto channel has nothing to choose from.').format(curW) : null
 			].filter(Boolean);
 
 			notes.forEach((t) => allNotes.push(`${BAND[d.band] || d.band}: ${t}`));
@@ -334,7 +325,6 @@ return view.extend({
 						this.cpMsg = null;
 						this.list();
 					} }, [ _('Restore to Defaults') ]),
-				this.aiPage ? E('a', { 'href': L.url('admin/settings/wifi/chanai') }, [ _('Channel AI') ]) : '',
 				msg
 			].filter(Boolean))
 		]);
@@ -342,27 +332,6 @@ return view.extend({
 		box.id = 'u-plan';
 
 		return box;
-	},
-
-	/*
-	 * What Channel AI does on 2.4 GHz with this plan, the same rule as the
-	 * daemon (chanai.uc band_default_2g), on the unsaved plan: only the
-	 * non-overlapping channels (status default_2g: 1, 6 and 11) left on,
-	 * unless overlapping channels are allowed, or none of them is left on
-	 * (then the channels left on are the choice).
-	 */
-	note2g(fl, off) {
-		const def = chanai.default2g(this.ai);
-		const std = def.filter((c) => fl.some((x) => x.channel == c));
-		const kept = std.filter((c) => !off.has(c));
-
-		if (this.ai?.overlap_2g)
-			return _('Overlapping channels are allowed under Channel AI, so it may use every channel left on.');
-		if (!kept.length && std.length)
-			return _('None of %s is left on, so Channel AI uses the channels you left on, overlapping ones included.').format(joinList(def, _('%s and %s')));
-
-		return off.size ? _('Channel AI uses only %s here: the channels among %s that are left on. Leaving channels out never lets it use overlapping ones.').format(kept.join(', '), joinList(def, _('%s and %s'))) :
-			_('Channel AI keeps this radio on %s, which do not overlap.').format(joinList(def, _('%s or %s')));
 	},
 
 	/* channels left out of a radio's plan: the unsaved edit, else UCI */
@@ -430,7 +399,7 @@ return view.extend({
 			]);
 		}));
 		/* DFS: no opt-in on this firmware; each 5 GHz radio's real status, from
-		   its radar detection widths and the regdb (cortex/chanai.js caps()) */
+		   its radar detection widths and the regdb (cortex/phy.js caps()) */
 		const dfs = devs.filter((d) => d.band == '5g').map((d) => [ d, this.caps(d) ]).filter(([ , c ]) => c);
 
 		return E('div', { 'class': 'u-form u-wf-glob' }, [
@@ -673,16 +642,16 @@ return view.extend({
 		const fam = this.fam(d);
 		const curW = widthOf(d.htmode);
 		const widths = this.widths(d);
-		const ai = this.aiRadio(name);
+		const ai = null;
 		const caps = this.caps(d);
-		const dfsOk = chanai.dfsOk(ai);
-		const edge = chanai.edge(ai, d.country);
+		const dfsOk = phy.dfsOk(ai);
+		const edge = phy.edge(ai, d.country);
 		const plan = planOf(d);
 
 		return Promise.all([ set.freqs(name), set.powers(name) ]).then(([ freqs, powers ]) => {
 			const f = new set.Form();
 			const fl = freqs.filter((c) => c.channel);
-			const isDfs = (ch) => d.band == '5g' && fl.some((c) => c.channel == ch && chanai.isDfs(ai, c.channel, c.mhz));
+			const isDfs = (ch) => d.band == '5g' && fl.some((c) => c.channel == ch && phy.isDfs(ai, c.channel, c.mhz));
 			/* DFS channels: unavailable unless Channel AI's phy readout says
 			   the radio has usable radar detection; an unknown state counts
 			   as unavailable (the readout works while the radio is off) */
@@ -691,7 +660,7 @@ return view.extend({
 				.concat(fl.filter((c) => !c.restricted).map((c) => [ String(c.channel), `${c.channel} (${c.mhz} MHz)${dfsTag(c)}` ]));
 			/* 160 MHz blocks this radio may use: never past the band edge (no
 			   centre 163 under IN), never DFS without radar detection */
-			const ok160 = blocksOf(fl, '5g', 160, chanai.blocks(this.ai)).filter((b) => b.every((c) => !c.restricted && (c.flags || []).indexOf('no_160mhz') < 0 && (dfsOk || !isDfs(c.channel))) &&
+			const ok160 = blocksOf(fl, '5g', 160, phy.blocks(null)).filter((b) => b.every((c) => !c.restricted && (c.flags || []).indexOf('no_160mhz') < 0 && (dfsOk || !isDfs(c.channel))) &&
 				!(edge && b[b.length - 1].mhz + 10 > edge));
 
 			if (d.channel && d.channel != 'auto' && !chans.some((c) => c[0] == String(d.channel)))
@@ -714,7 +683,7 @@ return view.extend({
 			/* IoT on 2.4 GHz: WiFi 4 only (802.11n, 20 MHz: htmode HT20), which
 			   many smart plugs and bulbs need to join reliably */
 			if (d.band == '2g') f.check('wifi4', _('IoT Mode'), d.htmode == 'HT20', _('Force WiFi 4 (802.11n, 20 MHz)'), {
-				help: _('For smart plugs, bulbs and other IoT devices that fail to join a WiFi 6/7 network. Every network on this radio uses it. For a fixed channel, pick %s above.').format(joinList(chanai.default2g(this.ai), _('%s or %s'))) });
+				help: _('For smart plugs, bulbs and other IoT devices that fail to join a WiFi 6/7 network. Every network on this radio uses it. For a fixed channel, pick %s above.').format(joinList(phy.default2g(this.ai), _('%s or %s'))) });
 			f.chips('width', _('Channel Width (MHz)'), curW || widths[0], widths.map((w) => [ w, w ]), {
 				show: (v) => !v.wifi4,
 				cls: 'u-wf-wch', helpPopover: true, help: _('Available widths depend on the radio, its driver and the radio rules. 160 MHz is offered only when this radio can use it.'),

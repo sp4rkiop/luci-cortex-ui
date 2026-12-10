@@ -12,7 +12,7 @@
 'require cortex.latency as latency';
 'require cortex.dashw as dashw';
 'require cortex.hw as hw';
-'require cortex.chanai as chanai';
+
 'require cortex.update as upd';
 'require cortex.voice as voice';
 'require cortex.brand as brand';
@@ -87,7 +87,7 @@ return view.extend({
 			nlbw.periods(),
 			/* one load of the optional configs (one uci changes request, not three) */
 			cfgs.then((h) => h.indexOf('nlbwmon') >= 0 ? uci.get_first('nlbwmon', 'nlbwmon', 'database_interval') : null),
-			chanai.status(), upd.rawStatus().catch(() => ({ error: _('The update service did not answer.') })), latency.status(),
+			upd.rawStatus().catch(() => ({ error: _('The update service did not answer.') })), latency.status(),
 			nlbw.names(),
 			cfgs.then((h) => h.indexOf('sqm') >= 0 || null),
 			data.isp(null), L.resolveDefault(data.deviceIcons(), false),
@@ -129,14 +129,13 @@ return view.extend({
 			E('a', { 'class': 'u-ssl', 'href': L.url('admin/settings/internet'), 'data-tip': names.join(', ') }, [ cui.icon('lock') ]), t ]);
 	},
 
-	render([ , snap, st, periods, interval, chanai, upd, lat, protos, sqm, isp, devIcons, certs ]) {
+	render([ , snap, st, periods, interval, upd, lat, protos, sqm, isp, devIcons, certs ]) {
 		this.certs = certs || [];
 		this.snap = snap;
 		this.isp = isp;
 		this.devIcons = devIcons;
 		this.haveSqm = sqm != null;
 		this.snapAt = Date.now();
-		this.chanai = chanai;
 		this.upd = upd;
 		this.latSt = lat;
 		this.monthly = /^\d+$/.test(String(interval || '')) && +interval > 0;
@@ -240,10 +239,9 @@ return view.extend({
 		this.loadCalls();
 		this.startLive();
 
-		data.poll(() => Promise.all([ data.load(true), this.chanai && dashw.layout().includes('channels') ? chanai.status().then((r) => r ?? this.chanai) : this.chanai ]).then(([ s, c ]) => {
+		data.poll(() => Promise.all([ data.load(true) ]).then(([ s ]) => {
 			this.snap = s;
 			this.snapAt = Date.now();
-			this.chanai = c;
 			const dev = uplinkDev(s);
 			if (dev?.name != this.dev?.name) { this.dev = dev; this.samples = []; }
 			if (this.updateSources())
@@ -796,8 +794,8 @@ return view.extend({
 		const widths = (r) => {
 			const cur = String(radio.widthOf(r.htmode) || '');
 			const five = !/^2/.test(r.band);
-			const w160 = chanai.w160Ok(chanai.radio(this.chanai, r.name));
-			const dfs = chanai.dfsOk(chanai.radio(this.chanai, r.name));
+			/* no phy readout: 160 MHz is not offered and DFS counts as unusable */
+			const w160 = false, dfs = false;
 
 			return E('div', { 'class': 'u-wspeed' }, [ E('span', { 'class': 'u-wspeed-b' }, [ r.band.replace(/\s*GHz/, ' GHz') ]),
 				...(five ? [ '20', '40', '80', '160' ] : [ '20', '40' ]).map((w) => E('span', {
