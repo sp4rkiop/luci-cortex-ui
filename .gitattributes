@@ -1,0 +1,11 @@
+# OpenWrt packages run on the router: shell scripts, init.d files and ucode
+# must stay LF, or /bin/sh rejects them with "bad interpreter".
+* text=auto eol=lf
+
+# Binary assets must never be touched.
+*.woff2 binary
+*.webp   binary
+*.png    binary
+*.jpg    binary
+*.ico    binary
+*.ko     binary
