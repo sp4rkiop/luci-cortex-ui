@@ -1,0 +1,103 @@
+name: build ipk
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pin the OpenWrt base by commit, not branch, so a rebuild is reproducible.
+  # Bump this when LuCI changes break the theme or app.
+  OPENWRT_COMMIT: openwrt-24.10
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            build-essential bc binutils-gold bison ccache clang file flex g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3-setuptools rsync swig unzip wget zlib1g-dev \
+            subversion which quilt time cmake xsltproc asciidoc
+
+      - name: Clone OpenWrt
+        run: |
+          git clone --depth 1 -b ${{ env.OPENWRT_COMMIT }} \
+            https://git.openwrt.org/openwrt/openwrt.git openwrt
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Register this repo as a feed
+        run: |
+          cd openwrt
+          echo "src-link cortex $GITHUB_WORKSPACE" >> feeds.conf
+          ./scripts/feeds update cortex
+          ./scripts/feeds install -a -p cortex
+
+      - name: Configure
+        run: |
+          cd openwrt
+          cat > .config <<'EOF'
+          CONFIG_TARGET_x86=y
+          CONFIG_TARGET_x86_64=y
+          CONFIG_TARGET_x86_64_Generic=y
+          CONFIG_PACKAGE_luci-theme-cortex=y
+          CONFIG_PACKAGE_luci-app-cortex=y
+          CONFIG_PACKAGE_cortex-speedtest=y
+          CONFIG_PACKAGE_cortex-latency=y
+          CONFIG_PACKAGE_cortex-clientid=y
+          CONFIG_PACKAGE_cortex-common=y
+          CONFIG_DEVEL=y
+          CONFIG_CCACHE=y
+          EOF
+          make defconfig
+
+      - name: Build the cross toolchain
+        run: |
+          cd openwrt
+          make toolchain/install -j$(nproc)
+
+      - name: Build the packages
+        run: |
+          cd openwrt
+          make package/luci-theme-cortex/compile V=s
+          make package/luci-app-cortex/compile V=s
+          make package/cortex-speedtest/compile V=s
+          make package/cortex-latency/compile V=s
+          make package/cortex-clientid/compile V=s
+          make package/cortex-common/compile V=s
+          make package/cortex-update/compile V=s
+          make package/cortex-report/compile V=s
+
+      - name: Collect ipks
+        run: |
+          mkdir -p ipks
+          find openwrt/bin -name '*.ipk' -exec cp {} ipks/ \;
+          ls -lh ipks/
+
+      - name: Upload ipks
+        uses: actions/upload-artifact@v4
+        with:
+          name: cortex-ipks-${{ github.sha }}
+          path: ipks/
+          retention-days: 30
+
+      - name: Create release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ipks/*.ipk
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

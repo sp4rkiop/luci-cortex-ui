@@ -272,6 +272,31 @@ under `/mnt/d` works but is slow.
 - `make defconfig` warns `recursive dependency detected! symbol
   PACKAGE_openappid depends on PACKAGE_openappid` — a known upstream kconfig
   quirk in the packages feed, not ours, and it still writes `.config`.
+- **Debian 13 dependencies installed** (401 packages, 1.8 GB): subversion,
+  which, quilt, time, cmake, xsltproc, asciidoc, plus their dependencies
+  (texlive, docbook, ruby, java, fonts). The asciidoc/xsltproc chain pulled in
+  the full texlive stack, which is heavy but harmless.
+- **Cross toolchain building now** (`make toolchain/install -j12`). This builds
+  the x86_64 musl cross-compilers, libc, and all the build root's own tools.
+  Expected 20-40 minutes. After that, `make package/luci-theme-cortex/compile`
+  should produce the ipk.
+- **Do not run the build as root.** OpenWrt's configure scripts refuse:
+  `configure: error: you should not run configure as root (set
+  FORCE_UNSAFE_CONFIGURE=1 in environment to bypass this check)`. This hit
+  `tools/tar` first. The fix is passwordless sudo for the build user
+  (`spark ALL=(ALL) NOPASSWD:ALL` in `/etc/sudoers.d/`), not running as root.
+  Confirmed 2026-12-10: the first attempt as root failed on tar; retrying as
+  `spark` with passwordless sudo configured is the correct path.
+- **Clean root-owned artifacts before switching users.** The first root attempt
+  left files in `staging_dir/host/include/` that `spark` couldn't overwrite.
+  Fix: `rm -rf staging_dir build_dir && chown -R spark:spark /home/spark/openwrt`.
+- **Cross toolchain built successfully** on Debian 13 with GCC 14.2. All 50+
+  tools compiled: binutils, gcc initial, musl, gcc final, cmake, ninja, meson,
+  autoconf, automake, libtool, flex, bison, bc, and the rest. No GCC 14 issues
+  materialised. The host is fully working.
+- **First ipk built:** `luci-theme-cortex_1.0.0-r3_all.ipk` in
+  `bin/packages/x86_64/cortex/`. The theme compiles, the ucode templates are
+  processed, and the ipk is packaged. The build system is confirmed working.
 
 ## 10. Known risks
 
