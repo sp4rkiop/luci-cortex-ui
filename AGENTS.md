@@ -25,6 +25,13 @@ GPL-2.0-only. Keep `LICENSE`, `NOTICE` and the credits from upstream. Bundled
 third-party assets carry their own licences (Google Sans OFL-1.1, Lucide ISC,
 OpenWrt logo CC BY-SA 4.0).
 
+**Repository state.** Vendored from upstream
+`431b5fb221510fa05daa0a596d8ab01131f27b07` on 2026-12-10: 257 tracked files,
+all LF, nothing trimmed or changed yet. All 54 LuCI JS files parse cleanly
+under `node -e "new Function(fs.readFileSync(f,'utf8'))"` — that is the
+syntax check to rerun after every edit. The 6 files under `tests/` that fail
+it are ES-module harnesses with shebangs, not views; ignore them.
+
 ## 2. Decisions — locked 2026-12-10
 
 | Question | Decision |
@@ -102,6 +109,16 @@ users lose nothing. Easy to reverse.
     a G-2425G product photo. Upstream `NOTICE` states these are **not** covered
     by the Apache-2.0 licence. The theme already has a user-upload path at
     `/www/luci-static/cortex-custom/` (`logo.svg`, `logo.png`, `favicon.svg`).
+13. **Line endings will break these packages on the router.** This machine has
+    `core.autocrlf=true`, which converted every vendored shell script, init.d
+    file and uci-default to CRLF on disk; `/bin/sh` rejects those with
+    `bad interpreter`. Fixed by `.gitattributes` (`* text=auto eol=lf`) plus
+    local `core.autocrlf=false` and `core.eol=lf`, then a forced re-checkout.
+    A fresh Windows clone repeats this unless the attributes are honoured —
+    check with `git ls-files --eol` (no `w/crlf` allowed) before any release.
+14. **`logo.svg` carries a neutral glyph.** It defines `#glyph` (the header app
+    tile in `header.ut`) and `#mark` (the login fallback in `sysauth.ut`), and
+    is not trademarked. It is the natural base for a neutral default brand.
 
 ## 5. Hardware vs generic split (app)
 
@@ -131,7 +148,8 @@ OpenWrt package.
 
 ## 6. Work plan
 
-- [ ] 1. Stand up the feed in this directory; keep `LICENSE`, `NOTICE`, credits
+- [x] 1. Stand up the feed in this directory; keep `LICENSE`, `NOTICE`, credits
+      — done 2026-12-10, vendored at `431b5fb`, committed, LF enforced
 - [ ] 2. De-brand the theme (neutral logo/favicon, drop the three Nokia assets)
 - [ ] 3. Generic rail — stock LuCI categories when no Cortex view exists
 - [ ] 4. Cut the hardware layer (section 5)
