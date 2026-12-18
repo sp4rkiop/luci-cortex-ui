@@ -225,6 +225,36 @@ users lose nothing. Easy to reverse.
     and `cortex-report` are removed, along with the app's `update.js` and
     `report.js`, so there is no repo coupling left to neutralise. The app's
     `data.js` `REPO_FALLBACK` remains only for documentation links.
+20. **Generic cleanup, branding and login (commit `8b93086`, app r22, theme r6).**
+    - `overview.js`, `wifi.js`, `devices.js` and `vlanui.js` load `wireless`
+      optionally via `set.loadOpt([ 'wireless' ])`; the 25.12.6 VM has no
+      `/etc/config/wireless`, and an unconditional `uci.load` threw `uci/get`
+      code 4 on Overview/WiFi. Verified zero console/network errors on
+      Overview, WiFi, Management, Internet and Channel AI (dashboard still logs
+      a pre-existing `/cgi-bin/cgi-exec` 404 from another call).
+    - `internet.js` lost Fibre/GPON, GPON identity override, serial reveal,
+      `upstream6` (IPv6 Through the Router in Front) and the `pon`/`ponTx`
+      editor args. Flow Offloading is now a plain fw4 radio form
+      (`flow_offloading`, `flow_offloading_hw`), with no `cortex.hw`,
+      `g2425g_ppe_default` or PPE copy. `management.js` lost the TR-069 section
+      and `voice.status()`; `voice.js` and `hw.js` remain because dashboard
+      still uses them (fibre widgets, `voice.calls`).
+    - Header wordmark (`.u-logo`) is gone; `.u-brand` tile now shows the selfhst
+      `openwrt.svg` icon (`logo.svg#glyph`, #00ace2/#002843), and `favicon.svg`
+      is the same icon. `brand-logo.svg` stays the OpenWrt full logo (CC BY-SA
+      4.0) used by login; `NOTICE` updated with selfhst CC BY 4.0 attribution.
+      Header cache key already includes `logo.svg`; favicon URL is versioned.
+    - Login (`sysauth.ut` + `login.css`) is a centered single column: full
+      OpenWrt logo, version line (`version.distname distversion (distrevision)`),
+      rounded card with Username/Password placeholders and eye toggle (inline
+      script toggles `#luci_password` type), full-width Sign In. Old split pane,
+      hero, hostname and footer logo classes are gone. Verified visually dark
+      mode; light tokens keep the same layout.
+    - Build note: `make package/luci-app-cortex/compile` drags in
+      `package/kernel/linux` via kmod-wireguard; with deps already built use
+      `NO_DEPS=1`. Installing r22 with `apk add --upgrade` on the 25.12.6 VM also
+      upgraded its luci-base/ucode feed packages to 26.345.78775 / ucode
+      2026.07.09, so that VM is no longer the exact 25.12.6 package twin.
 
 ## 5. Hardware vs generic split (app)
 
