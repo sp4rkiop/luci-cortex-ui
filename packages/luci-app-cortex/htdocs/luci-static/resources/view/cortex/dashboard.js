@@ -75,6 +75,44 @@ function uplinkDev(s) {
 	return null;
 }
 
+/* a sparkline of the last samples: line and area, with a dot on the newest;
+   hidden until there are two samples to join */
+function sparkline(hist, lo) {
+	const a = (hist || []).filter(Number.isFinite);
+	const svg = data.svgEl('svg', { 'viewBox': '0 0 100 28', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' });
+	let dot = null;
+
+	if (a.length > 1) {
+		let m = 0.001, mn = lo == null ? 0 : lo;
+
+		a.forEach((x) => { if (x > m) m = x; if (lo != null && x < mn) mn = x; });
+
+		const span = m - mn || 1, y = (x) => 26 - (x - mn) / span * 22;
+		const pts = a.map((x, i) => `${(i / (a.length - 1) * 100).toFixed(2)},${y(x).toFixed(1)}`).join(' ');
+
+		svg.appendChild(data.svgEl('polygon', { 'points': `0,28 ${pts} 100,28` }));
+		svg.appendChild(data.svgEl('polyline', { 'points': pts }));
+		dot = E('i', { 'style': `top:${(y(a[a.length - 1]) / 28 * 100).toFixed(1)}%` });
+	}
+
+	return E('div', { 'class': 'u-hw-spk', 'data-tip': a.length > 1 ? _('Last %d samples').format(a.length) : null,
+		'style': a.length > 1 ? null : 'visibility:hidden', 'aria-hidden': 'true' }, [ svg, dot || '' ]);
+}
+
+/* one resource bar: label, value text, filled share; red at 90%, orange at 75% */
+function hbar(label, value, pct, tip) {
+	const p = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : null;
+	const cls = p == null ? '' : p >= 90 ? 'r' : p >= 75 ? 'y' : '';
+
+	return E('div', {}, [
+		E('span', { 'class': 'u-hw-k', 'data-tip': tip || null }, [ label ]),
+		E('span', { 'class': 'u-hw-bv' }, [ value ]),
+		E('span', { 'class': 'u-hw-bar', 'role': 'img', 'aria-label': `${label}, ${p == null ? _('unknown') : _('%d%% used').format(Math.round(p))}` }, [
+			E('b', { 'class': cls, 'style': `width:${p == null ? 0 : Math.max(1, p).toFixed(1)}%${p == null ? ';min-width:0' : ''}` })
+		])
+	]);
+}
+
 return view.extend({
 	load() {
 		const cfgs = data.loadOpt([ 'nlbwmon', 'sqm', 'ddns' ]);
@@ -139,6 +177,11 @@ return view.extend({
 		this.uptimeEl = E('span', {}, [ upLong(snap.info?.uptime) ]);
 		this.ispEl = E('span', {}, [ '' ]);
 		this.console = E('div', { 'class': 'u-dcol' });
+		this.hwBody = E('div');
+		this.hwCard = E('section', { 'class': 'u-box u-console' }, [
+			E('div', { 'class': 'u-hw-h' }, [ _('Router health') ]),
+			this.hwBody
+		]);
 
 		/* a speed test borrows the throughput row and its sparkline */
 		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; } });
@@ -230,7 +273,7 @@ return view.extend({
 		data.poll(() => L.resolveDefault(callRouter(), null).then((r) => {
 			if (r) {
 				this.router = r;
-				dashw.draw(this);
+				this.drawRouterHealth();
 			}
 		}), 5);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
@@ -817,11 +860,67 @@ return view.extend({
 				E('div', { 'class': 'u-wspeed-l' }, [ _('Channel Widths (MHz)') ]),
 				...s.radios.map(widths)
 			]) : '',
+			this.hwCard,
 			this.qosCard(),
 			E('button', { 'type': 'button', 'class': 'u-link u-dlink', 'click': () => dashw.customize(this) }, [ _('Dashboard Widgets') ])
 		]);
 
 		dashw.draw(this);
+		this.drawRouterHealth();
+	},
+
+	/* Router health card in the console column: CPU and memory with
+	   sparklines, then connection tracking, flash storage and RAM disk bars */
+	drawRouterHealth() {
+		const r = this.router;
+
+		if (!this.hwBody)
+			return;
+
+		if (!r) {
+			dom.content(this.hwBody, [ E('div', { 'class': 'u-wempty sm' }, [ _('System health data is not available.') ]) ]);
+			return;
+		}
+
+		const mt = +r.mem_total || 0, used = mt > 0 && Number.isFinite(r.mem_avail) ? Math.max(0, mt - r.mem_avail) : null;
+		const load = Number.isFinite(r.load1) ? r.load1 : null;
+		const stat = (label, big, note, tip, hist, lo) => E('div', { 'class': 'u-hw-stat' }, [
+			E('div', { 'class': 'u-hw-k' }, [ label ]),
+			E('div', { 'class': 'u-hw-v' }, [ E('strong', {}, [ big ]),
+				note ? E('span', { 'data-tip': tip || null }, [ note ]) : '' ]),
+			sparkline(hist, lo)
+		]);
+		const rows = [];
+		const ct = r.conntrack;
+
+		if (ct && Number.isFinite(ct.count) && ct.max > 0)
+			rows.push(hbar(_('Connections'), _('%s of %s').format((+ct.count).toLocaleString(), (+ct.max).toLocaleString()),
+				ct.count / ct.max * 100, _('Connections tracked, of the maximum the connection tracking table holds.')));
+
+		(r.storage || []).forEach((s) => {
+			if (!(s.total > 0))
+				return;
+
+			const free = Math.max(0, +s.free || 0), u = Math.max(0, s.total - free), pct = u / s.total * 100;
+
+			if (s.tier == 'ram')
+				rows.push(hbar(_('RAM disk'), _('%s of %s').format(data.fmtBytes(u), data.fmtBytes(s.total)), pct,
+					_('Temporary storage held in memory. It is wiped when the router reboots.')));
+			else
+				rows.push(hbar(_('Flash storage'), _('%s free of %s').format(data.fmtBytes(free), data.fmtBytes(s.total)), pct,
+					_('Storage that keeps its data across reboots.')));
+		});
+
+		dom.content(this.hwBody, [ E('div', { 'class': 'u-hw' }, [
+			E('div', { 'class': 'u-hw-duo' }, [
+				stat(_('Processor'), Number.isFinite(r.cpu_pct) ? `${Math.round(r.cpu_pct)}%` : '—',
+					load != null ? `load ${load.toFixed(2)}` : null,
+					_('Load average. Above the number of cores means work is queueing.'), r.cpu_hist, null),
+				stat(_('Memory'), Number.isFinite(r.mem_pct) ? `${Math.round(r.mem_pct)}%` : '—',
+					used != null ? _('%s of %s').format(data.fmtBytes(used), data.fmtBytes(mt)) : null, null, r.mem_hist, 50)
+			]),
+			rows.length ? E('div', { 'class': 'u-hw-bars' }, rows) : ''
+		]) ]);
 	},
 
 	/* the uplink's global IPv6: its own address, else its dynamic _6 companion, else the router's
