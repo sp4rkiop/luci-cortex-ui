@@ -75,32 +75,28 @@ function uplinkDev(s) {
 	return null;
 }
 
-/* a live sparkline of the last samples, drawn as stepped paths with the
-   throughput graph's gradient and 1px blue line; hidden until two samples */
-function sparkline(svg, hist, stamps, lo, now, off) {
-	const vals = hist || [], ts = stamps || [], pts = [];
+/* a sparkline of the last samples: line and area, with a dot on the newest;
+   hidden until there are two samples to join */
+function sparkline(hist, lo) {
+	const a = (hist || []).filter(Number.isFinite);
+	const svg = data.svgEl('svg', { 'viewBox': '0 0 100 28', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' });
+	let dot = null;
 
-	for (let i = 0; i < vals.length; i++)
-		if (Number.isFinite(vals[i]) && Number.isFinite(ts[i]))
-			pts.push([ ts[i] * 1000 + off, vals[i] ]);
-
-	const t0 = now - SPAN, live = pts.filter(([ t ]) => t >= t0 - SPAN / 20), ready = live.length > 1;
-
-	if (ready) {
+	if (a.length > 1) {
 		let m = 0.001, mn = lo == null ? 0 : lo;
 
-		live.forEach(([ , v ]) => { if (v > m) m = v; if (lo != null && v < mn) mn = v; });
+		a.forEach((x) => { if (x > m) m = x; if (lo != null && x < mn) mn = x; });
 
-		const range = m - mn || 1;
-		const xy = live.map(([ t, v ]) => [ (t - t0) / SPAN * 100, 47 - (v - mn) / range * 40 ]);
+		const span = m - mn || 1, y = (x) => 26 - (x - mn) / span * 22;
+		const pts = a.map((x, i) => `${(i / (a.length - 1) * 100).toFixed(2)},${y(x).toFixed(1)}`).join(' ');
 
-		chart.sparkPaint(svg, [ [ 'down', xy ] ]);
-		svg.cxSpark.at = now;
-		svg.cxSpark.span = SPAN;
+		svg.appendChild(data.svgEl('polygon', { 'points': `0,28 ${pts} 100,28` }));
+		svg.appendChild(data.svgEl('polyline', { 'points': pts }));
+		dot = E('i', { 'style': `top:${(y(a[a.length - 1]) / 28 * 100).toFixed(1)}%` });
 	}
 
-	return E('div', { 'class': 'u-hw-spk', 'data-tip': ready ? _('Last %d samples').format(live.length) : null,
-		'style': ready ? null : 'visibility:hidden', 'aria-hidden': 'true' }, [ svg ]);
+	return E('div', { 'class': 'u-hw-spk', 'data-tip': a.length > 1 ? _('Last %d samples').format(a.length) : null,
+		'style': a.length > 1 ? null : 'visibility:hidden', 'aria-hidden': 'true' }, [ svg, dot || '' ]);
 }
 
 /* one resource bar: label, value text, filled share; red at 90%, orange at 75% */
@@ -182,10 +178,6 @@ return view.extend({
 		this.ispEl = E('span', {}, [ '' ]);
 		this.console = E('div', { 'class': 'u-dcol' });
 		this.hwBody = E('div');
-		this.hwSparks = {
-			cpu: data.svgEl('svg', { 'viewBox': '0 0 100 48', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' }),
-			mem: data.svgEl('svg', { 'viewBox': '0 0 100 48', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' })
-		};
 		this.hwCard = E('section', { 'class': 'u-box u-console' }, [
 			E('div', { 'class': 'u-hw-h' }, [ _('Router health') ]),
 			this.hwBody
@@ -277,13 +269,13 @@ return view.extend({
 		/* data.poll: these were all fetched just now (load(), above) */
 		data.poll(() => this.history(), 60);
 		data.poll(() => this.loadApps().then(() => dashw.draw(this)), 120);
-		/* Router health: its own samples for the CPU and memory sparklines (GAP=2 s in cortex-health.uc) */
+		/* Router health: its own samples for the CPU and memory sparklines */
 		data.poll(() => L.resolveDefault(callRouter(), null).then((r) => {
 			if (r) {
 				this.router = r;
 				this.drawRouterHealth();
 			}
-		}), 2);
+		}), 5);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
 			this.latSt = l || this.latSt;
@@ -521,13 +513,7 @@ return view.extend({
 				return;
 			}
 
-			const now = Date.now();
-
-			chart.sparkScroll(this.sparkEl, now);
-			if (this.hwSparks) {
-				chart.sparkScroll(this.hwSparks.cpu, now);
-				chart.sparkScroll(this.hwSparks.mem, now);
-			}
+			chart.sparkScroll(this.sparkEl, Date.now());
 			window.requestAnimationFrame(frame);
 		};
 
@@ -884,8 +870,7 @@ return view.extend({
 	},
 
 	/* Router health card in the console column: CPU and memory with
-	   stepped scrolling sparklines like the throughput graph, then connection
-	   tracking, flash and RAM disk bars */
+	   sparklines, then connection tracking, flash storage and RAM disk bars */
 	drawRouterHealth() {
 		const r = this.router;
 
@@ -899,12 +884,11 @@ return view.extend({
 
 		const mt = +r.mem_total || 0, used = mt > 0 && Number.isFinite(r.mem_avail) ? Math.max(0, mt - r.mem_avail) : null;
 		const load = Number.isFinite(r.load1) ? r.load1 : null;
-		const now = Date.now(), off = Number.isFinite(r.now) ? now - r.now * 1000 : 0;
-		const stat = (label, big, note, tip, svg, hist, stamps, lo) => E('div', { 'class': 'u-hw-stat' }, [
+		const stat = (label, big, note, tip, hist, lo) => E('div', { 'class': 'u-hw-stat' }, [
 			E('div', { 'class': 'u-hw-k' }, [ label ]),
 			E('div', { 'class': 'u-hw-v' }, [ E('strong', {}, [ big ]),
 				note ? E('span', { 'data-tip': tip || null }, [ note ]) : '' ]),
-			sparkline(svg, hist, stamps, lo, now, off)
+			sparkline(hist, lo)
 		]);
 		const rows = [];
 		const ct = r.conntrack;
@@ -931,11 +915,9 @@ return view.extend({
 			E('div', { 'class': 'u-hw-duo' }, [
 				stat(_('Processor'), Number.isFinite(r.cpu_pct) ? `${Math.round(r.cpu_pct)}%` : '—',
 					load != null ? `load ${load.toFixed(2)}` : null,
-					_('Load average. Above the number of cores means work is queueing.'),
-					this.hwSparks.cpu, r.cpu_hist, r.cpu_hist_t, null),
+					_('Load average. Above the number of cores means work is queueing.'), r.cpu_hist, null),
 				stat(_('Memory'), Number.isFinite(r.mem_pct) ? `${Math.round(r.mem_pct)}%` : '—',
-					used != null ? _('%s of %s').format(data.fmtBytes(used), data.fmtBytes(mt)) : null, null,
-					this.hwSparks.mem, r.mem_hist, r.mem_hist_t, 50)
+					used != null ? _('%s of %s').format(data.fmtBytes(used), data.fmtBytes(mt)) : null, null, r.mem_hist, 50)
 			]),
 			rows.length ? E('div', { 'class': 'u-hw-bars' }, rows) : ''
 		]) ]);

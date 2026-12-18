@@ -5,14 +5,14 @@
 //       name) from the log of /usr/libexec/cortex-health (cortex.health):
 //       ms, or null when that WAN was down; an hour with no line was not
 //       measured (router off).
-//   router -> { cpu_pct, cpu_hist, cpu_hist_t, load1, mem_total, mem_avail,
-//               mem_pct, mem_hist, mem_hist_t, storage: [ { tier, path,
-//               total, free } ], conntrack: { count, max } | null, now }
+//   router -> { cpu_pct, cpu_hist, load1, mem_total, mem_avail, mem_pct,
+//               mem_hist, storage: [ { tier, path, total, free } ],
+//               conntrack: { count, max } | null, now }
 //       the dashboard's Router health widget: CPU busy percent since the
 //       previous call (/proc/stat), load average, memory (/proc/meminfo),
 //       root and /tmp storage (bytes) and the conntrack table, with the
-//       last HIST samples of CPU and memory and their sample times (epoch
-//       seconds) for the sparklines (one sample per GAP seconds).
+//       last HIST samples of CPU and memory for the sparklines (one
+//       sample per GAP seconds).
 
 'use strict';
 
@@ -21,7 +21,7 @@ const readfile = fs.readfile;
 import { LOG, TARGET, parse } from 'cortex.health';
 
 const HIST = 30, GAP = 2;
-let prev = null, last = 0, hist = { cpu: [], cpu_t: [], mem: [], mem_t: [] };
+let prev = null, last = 0, hist = { cpu: [], mem: [] };
 
 /* total and idle CPU jiffies: the first eight counters of /proc/stat */
 function cpuTime() {
@@ -137,19 +137,11 @@ function sample() {
 	if (now - last >= GAP) {
 		if (cpu != null) {
 			push(hist.cpu, cpu);
-			push(hist.cpu_t, now);
-			if (length(hist.cpu) > HIST) {
-				hist.cpu = slice(hist.cpu, length(hist.cpu) - HIST);
-				hist.cpu_t = slice(hist.cpu_t, length(hist.cpu_t) - HIST);
-			}
+			if (length(hist.cpu) > HIST) hist.cpu = slice(hist.cpu, length(hist.cpu) - HIST);
 		}
 		if (memPct != null) {
 			push(hist.mem, memPct);
-			push(hist.mem_t, now);
-			if (length(hist.mem) > HIST) {
-				hist.mem = slice(hist.mem, length(hist.mem) - HIST);
-				hist.mem_t = slice(hist.mem_t, length(hist.mem_t) - HIST);
-			}
+			if (length(hist.mem) > HIST) hist.mem = slice(hist.mem, length(hist.mem) - HIST);
 		}
 		last = now;
 	}
@@ -160,9 +152,8 @@ function sample() {
 		if (s) push(storage, s);
 
 	return {
-		cpu_pct: cpu, cpu_hist: hist.cpu, cpu_hist_t: hist.cpu_t, load1: load1(),
-		mem_total: m ? m.total : null, mem_avail: m ? m.avail : null, mem_pct: memPct,
-		mem_hist: hist.mem, mem_hist_t: hist.mem_t,
+		cpu_pct: cpu, cpu_hist: hist.cpu, load1: load1(),
+		mem_total: m ? m.total : null, mem_avail: m ? m.avail : null, mem_pct: memPct, mem_hist: hist.mem,
 		storage, conntrack: conntrack(), now
 	};
 }
