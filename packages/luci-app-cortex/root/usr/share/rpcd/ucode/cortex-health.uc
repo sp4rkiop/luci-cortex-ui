@@ -16,7 +16,8 @@
 
 'use strict';
 
-import { readfile, statvfs } from 'fs';
+import * as fs from 'fs';
+const readfile = fs.readfile;
 import { LOG, TARGET, parse } from 'cortex.health';
 
 const HIST = 30, GAP = 2;
@@ -63,18 +64,45 @@ function memory() {
 }
 
 function storageOf(tier, path) {
-	let st;
+	if (fs.statvfs) {
+		let st;
 
-	try { st = statvfs(path); } catch (e) { return null; }
+		try { st = fs.statvfs(path); } catch (e) { return null; }
 
-	if (!st)
+		if (!st)
+			return null;
+
+		const fr = +st.frsize || +st.bsize || 0;
+		const total = +st.totalsize || (+st.blocks || 0) * fr;
+		const free = +st.freesize || (+st.bfree || 0) * fr;
+
+		return total > 0 ? { tier, path, total, free: free > 0 ? free : 0 } : null;
+	}
+
+	/* ucode-mod-fs before 2026.07 has no statvfs: read df -Pk (1024-byte blocks) */
+	const p = fs.popen(`df -Pk ${path}`, 'r');
+
+	if (!p)
 		return null;
 
-	const fr = +st.frsize || +st.bsize || 0;
-	const total = +st.totalsize || (+st.blocks || 0) * fr;
-	const free = +st.freesize || (+st.bfree || 0) * fr;
+	let out = '';
 
-	return total > 0 ? { tier, path, total, free: free > 0 ? free : 0 } : null;
+	try { out = p.read('all') ?? ''; } catch (e) {}
+	try { p.close(); } catch (e) {}
+
+	const lines = split(trim(out), '\n');
+
+	for (let i = 1; i < length(lines); i++) {
+		const f = split(lines[i], /[ ]+/);
+
+		if (length(f) >= 6 && f[5] == path) {
+			const total = (+f[1] || 0) * 1024, free = (+f[3] || 0) * 1024;
+
+			return total > 0 ? { tier, path, total, free: free > 0 ? free : 0 } : null;
+		}
+	}
+
+	return null;
 }
 
 function conntrack() {

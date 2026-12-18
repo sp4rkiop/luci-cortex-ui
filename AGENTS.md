@@ -298,6 +298,29 @@ users lose nothing. Easy to reverse.
     truncates, so percentage math multiplies by `100.0` before
     `int(... + 0.5)`.
 
+    r27 added a `df -Pk` fallback when `fs.statvfs` is absent — the filogic
+    test router's ucode-mod-fs 2026.01.16 lacks it, while the VM's newer
+    module has it. Verified live on 192.168.1.1: `cortex.health router`
+    returns storage for `/` and `/tmp`, and the card draws full values.
+
+22. **Installer/restore script — `scripts/cortex.sh` (2026-12-19).**
+    `sh cortex.sh install [--offline]` checks root + `apk`, finds exactly one
+    `*.apk` for each of the 7 packages next to the script (optional
+    `deps/*.apk`), runs `apk add --allow-untrusted` (`--no-network` for
+    `--offline`), clears LuCI caches and reloads rpcd. `sh cortex.sh uninstall
+    [--purge]` runs `apk del` for installed Cortex packages, deletes Cortex
+    configs/state/firewall sections/crontab lines/collectd markers/uhttpd
+    `ucode_prefix`, resets `luci.main.mediaurlbase` to `/luci-static/bootstrap`
+    and removes `luci.themes.Cortex*`, reloads rpcd/uhttpd/cron; keeps
+    `/www/luci-static/cortex-custom` unless `--purge`. Verified on the 25.12.6
+    VM (install, offline rerun, uninstall, uninstall --purge, reinstall; config
+    and package baseline diff empty) and on filogic test router `192.168.1.1`
+    (OpenWrt 25.12.6 r33311: install pulled feed deps, 14 routes 200, live
+    Router health card, uninstall restored stock Bootstrap header/menu and
+    removed all Cortex files/objects/processes; package list and config diff
+    matched baseline except firewall comment/quoting canonicalization from UCI
+    commit). On installs the uninstall `apk del` drops auto-pulled feed deps.
+
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all
