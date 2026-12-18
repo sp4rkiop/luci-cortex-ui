@@ -2,6 +2,7 @@
 'require baseclass';
 'require dom';
 'require poll';
+'require rpc';
 'require cortex.data as data';
 
 /*
@@ -51,6 +52,13 @@ const RANGES = {
 	'1m': { label: '1M', start: '-30d', res: 2100, every: 432000, axis: { month: 'short', day: 'numeric' },
 		tip: data.DATETIME }
 };
+
+/* the live fallback window: luci-bwc keeps ~5 minutes of 1 s counters in RAM,
+   so there is no long range to offer — just the recent minutes */
+const LIVE = { label: 'Live', every: 60, axis: { hour: '2-digit', minute: '2-digit' }, tip: data.TIMEOFDAY };
+
+/* the realtime fallback source: luci.getRealtimeStats runs /usr/bin/luci-bwc */
+const callRealtime = rpc.declare({ object: 'luci', method: 'getRealtimeStats', params: [ 'mode', 'device' ], expect: { result: [] } });
 
 /* data.js has the one copy of these */
 const store = data.store, svgEl = data.svgEl;
@@ -461,6 +469,7 @@ const Chart = baseclass.extend({
 return baseclass.extend({
 	Chart: Chart,
 	RANGES: RANGES,
+	LIVE: LIVE,
 
 	create(opts) {
 		return new Chart(opts);
@@ -561,6 +570,35 @@ return baseclass.extend({
 			});
 
 			return out;
+		});
+	},
+
+	/*
+	 * The live fallback for the history charts, used when collectd/RRD has no
+	 * data: luci.getRealtimeStats runs /usr/bin/luci-bwc, which keeps about
+	 * five minutes of 1-second byte counters in RAM. Returns the same shape as
+	 * rrd() — { times: [ms], cols: [[rx bytes/s], [tx bytes/s]] } — so the
+	 * views render it unchanged. mode is 'interface' for any netdev (WAN, the
+	 * LAN bridge, a wifi ifname); counter resets clamp to 0, not negative.
+	 */
+	realtime(device, mode = 'interface') {
+		return L.resolveDefault(callRealtime(mode, device), null).then((res) => {
+			/* rpc.declare unwraps the reply: res is the rows array, not { result } */
+			const rows = Array.isArray(res) ? res : (res?.result || []);
+			const out = { times: [], cols: [ [], [] ] };
+
+			for (let i = 1; i < rows.length; i++) {
+				const dt = rows[i][0] - rows[i - 1][0];
+
+				if (!dt || rows[i][1] == null || rows[i - 1][1] == null)
+					continue;
+
+				out.times.push(rows[i][0] * 1000);
+				out.cols[0].push(Math.max(0, (rows[i][1] - rows[i - 1][1]) / dt));
+				out.cols[1].push(Math.max(0, (rows[i][3] - rows[i - 1][3]) / dt));
+			}
+
+			return out.times.length ? out : null;
 		});
 	},
 

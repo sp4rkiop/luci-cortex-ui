@@ -364,6 +364,39 @@ users lose nothing. Easy to reverse.
     its graphs populate there; the universal port depends on the router's
     feeds instead.
 
+25. **Live throughput fallback + nlbwmon stall fix (2026-12-19, luci-app-cortex
+    r32).** Two changes, both verified on the 192.168.1.1 test router.
+    - **Live fallback:** when collectd/RRD has no data (the universal port has
+      no collectd in the release feeds), the dashboard Throughput and the
+      Insights Internet Activity charts fall back to `luci.getRealtimeStats`
+      (`/usr/bin/luci-bwc`, ~5 min of 1 s byte counters in RAM). `chart.js`
+      gains `realtime(device, mode)` returning the same `{times, cols}` shape
+      as `rrd()` (bytes/s, counter resets clamped to 0) plus a `LIVE` range
+      descriptor; the views render it unchanged. In fallback the 1h/1D/1W/1M
+      range switch and the avg/peak metric menu are hidden and a muted
+      "Live · 5 min" tag shows instead. Gotcha: `rpc.declare` with
+      `expect:{result:[]}` **unwraps** the reply — the call resolves to the
+      rows array, not `{result:[...]}`, so `realtime()` reads
+      `Array.isArray(res) ? res : res?.result`. ACL grants
+      `luci.getRealtimeStats`. Verified: both charts draw 2 live lines, ranges
+      hidden, tag shown, no "Needs More Data"; on a router WITH collectd the
+      normal RRD path and range switch are unchanged.
+    - **nlbwmon stall:** on the test router nlbwmon's per-MAC accounting had
+      frozen (identical totals across minutes while WAN counters moved, Monthly
+      Data Usage stuck at 434 MB, client Traffic Activity 0 bps). Root enabler:
+      `net.core.rmem_max` was 212992, capping nlbwmon's 524288-byte netlink
+      conntrack buffer (its startup warning). Fix applied:
+      `net.core.rmem_max=1048576` (persisted in /etc/sysctl.conf) +
+      `/etc/init.d/nlbwmon restart`; totals then advanced with traffic and the
+      cortex-clientid history rings filled. Monthly Data Usage rose to ~1.5 GB.
+      This is a router/feed issue, not Cortex code — `cortex.sh install
+      --extras` installing nlbwmon is still best-effort.
+    - Side effect: `apk add --upgrade` of the app on 25.12.6 also pulled newer
+      feed deps (luci-base 26.345, ucode 2026.07.09); the dashboard stayed
+      healthy (health card, sparklines, widgets all render). Pre-existing
+      `uci/get` Access-denied / Resource-not-found console errors are unrelated
+      to these changes (no Cortex code calls uci/file there).
+
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all

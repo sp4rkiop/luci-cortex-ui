@@ -126,17 +126,21 @@ return view.extend({
 			[ E('option', { 'value': '' }, [ _('Current period') ]) ].concat(this.periods.map((p) => E('option', { 'value': p, 'selected': p == this.period ? '' : null }, [ `${_('Period from')} ${p}` ]))));
 		this.metric = E('span', { 'class': 'u-ins-metric-v' });
 
+		this.rangeCap = cui.cap([ [ '1h', '30m' ], [ '1h', '1h' ], [ '1d', '1D' ], [ '1w', '1W' ], [ '1m', '1M' ] ]
+			.map(([ id, label ], i) => ({ id: i ? id : '30m', label })), this.range, (id) => {
+				this.range = id == '30m' ? '1h' : id;
+				cui.store('cortex.ins.range', this.range);
+				this.drawChart(id == '30m');
+			}, 'u-cap-sm');
+		this.liveTag = E('span', { 'class': 'u-muted u-dlive', 'data-tip': _('The router has no statistics service, so this chart shows the last few minutes of live throughput.') }, [ _('Live · 5 min') ]);
+		this.liveTag.hidden = true;
+
 		dom.content(this.sideBox, [
 			E('div', { 'class': 'u-ins-stats' }, [
 				cui.toggle(_('Stats'), this.stats, (on) => { this.stats = on; cui.store('cortex.ins.stats', on); this.drawChart(); }),
 				E('div', { 'class': 'u-ins-metric' }, [ E('i', { 'class': 'u-ins-sw' }), E('span', {}, [ _('Internet Activity') ]), this.metric ])
 			]),
-			E('div', { 'class': 'u-ins-ranges' }, [ cui.cap([ [ '1h', '30m' ], [ '1h', '1h' ], [ '1d', '1D' ], [ '1w', '1W' ], [ '1m', '1M' ] ]
-				.map(([ id, label ], i) => ({ id: i ? id : '30m', label })), this.range, (id) => {
-					this.range = id == '30m' ? '1h' : id;
-					cui.store('cortex.ins.range', this.range);
-					this.drawChart(id == '30m');
-				}, 'u-cap-sm') ]),
+			E('div', { 'class': 'u-ins-ranges' }, [ this.rangeCap, this.liveTag ]),
 			cui.group('ins.anchor', _('Anchor by'), [ E('div', { 'class': 'u-fradios' }, [ [ 'apps', _('Applications') ], [ 'clients', _('Clients') ] ].map(([ id, label ]) =>
 				E('label', { 'class': 'u-fcheck' }, [ E('input', { 'type': 'radio', 'name': 'ins-anchor', 'checked': this.mode == id ? '' : null, 'change': () => {
 					this.mode = id;
@@ -203,15 +207,50 @@ return view.extend({
 			if (this.metric)
 				this.metric.textContent = data.fmtBytes(total(values[0]) + total(values[1]));
 
-			if (values[0].filter((v) => v != null).length < 3) {
-				dom.content(this.chartBox, cui.empty('chart-no-axes-column', _('Needs More Data'),
-					_('The statistics service keeps available history in RAM and starts again after each reboot.')));
-				return;
-			}
+			if (values[0].filter((v) => v != null).length < 3)
+				return this.liveChart(dev, wan, req);
 
+			this.setLive(false);
 			this.chart.update({ times, values, labels: chart.labels(times, R.every, new Intl.DateTimeFormat(undefined, R.axis)) });
 			dom.content(this.chartBox, [ wan ? '' : E('p', { 'class': 'u-muted u-ins-src' }, [ _('No Internet connection is configured; showing the LAN bridge.') ]), this.chart.node ]);
 		});
+	},
+
+	/* collectd/RRD has no data for this interface: the last few minutes of
+	   live throughput from luci-bwc, with the long ranges hidden. */
+	liveChart(dev, wan, req) {
+		const empty = () => dom.content(this.chartBox, cui.empty('chart-no-axes-column', _('Needs More Data'),
+			_('The statistics service keeps available history in RAM and starts again after each reboot.')));
+
+		return chart.realtime(dev).then((d) => {
+			if (req != this.chartReq)
+				return;
+
+			if (!d)
+				return empty();
+
+			const times = d.times;
+			const bits = (a) => a.map((v) => v == null ? null : v * 8);
+			const values = wan ? [ bits(d.cols[0]), bits(d.cols[1]) ] : [ bits(d.cols[1]), bits(d.cols[0]) ];
+			const total = (a) => a.reduce((n, v, i) => n + (v || 0) / 8 * (i ? (times[i] - times[i - 1]) / 1000 : 0), 0);
+
+			if (this.metric)
+				this.metric.textContent = data.fmtBytes(total(values[0]) + total(values[1]));
+
+			this.setLive(true);
+			this.chart.update({ times, values, labels: chart.labels(times, chart.LIVE.every, new Intl.DateTimeFormat(undefined, chart.LIVE.axis)) });
+			dom.content(this.chartBox, [ wan ? '' : E('p', { 'class': 'u-muted u-ins-src' }, [ _('No Internet connection is configured; showing the LAN bridge.') ]), this.chart.node ]);
+		}, empty);
+	},
+
+	/* the range switch belongs to collectd history; the live window has
+	   none, so it shows a "Live" tag instead */
+	setLive(live) {
+		if (this.rangeCap)
+			this.rangeCap.hidden = live;
+
+		if (this.liveTag)
+			this.liveTag.hidden = !live;
 	},
 
 	fetch() {

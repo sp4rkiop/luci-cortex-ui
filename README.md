@@ -48,12 +48,20 @@ panels:
 | Package | What it fills |
 |---|---|
 | `luci-app-nlbwmon` | Insights, Top Apps, Data Usage |
-| `luci-app-statistics` (collectd + RRD) | throughput history charts |
+| `luci-app-statistics` (collectd + RRD) | long-range throughput history |
+
+Without `luci-app-statistics` the Dashboard and Insights throughput charts are
+not empty: they fall back to a live window of the last ~5 minutes (from the
+router's own `luci-bwc` realtime counters), labelled “Live · 5 min”. The
+1h/1D/1W/1M range switch only appears once a statistics service is providing
+history.
 
 `sh cortex.sh install --extras` tries both from the router's configured feeds
 when they are available. Some release feeds do not carry the collectd packages
 yet (25.12.6 aarch64 at the time of writing), so `luci-app-statistics` may be
-skipped until a feed provides them.
+skipped until a feed provides them. nlbwmon also wants a larger netlink receive
+buffer than the OpenWrt default allows: if its accounting ever looks frozen,
+raise `net.core.rmem_max` (nlbwmon logs when it is capped) and restart it.
 
 ## Licence
 

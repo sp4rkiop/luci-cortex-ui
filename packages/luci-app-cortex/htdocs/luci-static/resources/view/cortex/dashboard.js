@@ -222,6 +222,16 @@ return view.extend({
 		});
 		this.chart.tip.classList.add('u-dash-tip');
 
+		/* range switch and the live-fallback tag; history() shows one or the
+		   other depending on whether collectd/RRD has data */
+		this.rangeCap = cui.cap(Object.entries(chart.RANGES).map(([ id, range ]) => ({ id, label: range.label })), this.range, (r) => {
+			this.range = r;
+			cui.store('cortex.dash.range', r);
+			this.history();
+		}, 'u-cap-sm');
+		this.liveTag = E('span', { 'class': 'u-muted u-dlive', 'data-tip': _('The router has no statistics service, so this chart shows the last few minutes of live throughput.') }, [ _('Live · 5 min') ]);
+		this.liveTag.hidden = true;
+
 		const root = this.root = E('div', { 'class': 'u-dash' }, [
 			this.console,
 			E('div', { 'class': 'u-dmain' }, [
@@ -237,11 +247,8 @@ return view.extend({
 						this.sourceMenu,
 						this.metricMenu,
 						this.chart.legend,
-						cui.cap(Object.entries(chart.RANGES).map(([ id, range ]) => ({ id, label: range.label })), this.range, (r) => {
-							this.range = r;
-							cui.store('cortex.dash.range', r);
-							this.history();
-						}, 'u-cap-sm')
+						this.liveTag,
+						this.rangeCap
 					]),
 					this.chartBody,
 					this.healthEl
@@ -702,15 +709,10 @@ return view.extend({
 					this.drawHealth(times, h);
 			});
 
-			if (values[0].filter((v) => v != null).length < 5) {
-				this.hist = null;
-				this.chart.hide();
-				dom.content(this.chartBody, chartEmpty(_('Needs More Data'),
-					metric == 'peak' && !maximum ? _('This interface does not have a peak-rate archive.') :
-						_('The statistics service keeps available history in RAM and starts again after each reboot.')));
-				return;
-			}
+			if (values[0].filter((v) => v != null).length < 5)
+				return this.liveHistory(source, request);
 
+			this.setLive(false);
 			this.hist = { times, values: values.concat([ latv.map((l) => l?.[0] ?? null) ]), detail: { avg, peak, lat: latv },
 				labels: chart.labels(times, R.every, new Intl.DateTimeFormat(undefined, R.axis)) };
 			/* fade in only a different chart (range, source, metric), not the minute refresh */
@@ -722,6 +724,54 @@ return view.extend({
 			if (this.chartBody.firstChild !== this.chart.node)
 				dom.content(this.chartBody, this.chart.node);
 		});
+	},
+
+	/* collectd/RRD has no data for this source: draw the last few minutes of
+	   live throughput from luci-bwc instead, with the long ranges hidden. */
+	liveHistory(source, request) {
+		return chart.realtime(source.name).then((d) => {
+			if (request !== this.historyRequest)
+				return;
+
+			if (!d) {
+				this.hist = null;
+				this.chart.hide();
+				dom.content(this.chartBody, chartEmpty(_('Needs More Data'),
+					_('The statistics service keeps available history in RAM and starts again after each reboot.')));
+				return;
+			}
+
+			const times = d.times;
+			const series = (source.facing ? [ 1, 0 ] : [ 0, 1 ]).map((k) => d.cols[k].map((v) => v * 8));
+
+			this.setLive(true);
+			this.hist = { times, values: [ series[0], series[1], times.map(() => null) ],
+				detail: { avg: series, peak: series, lat: times.map(() => null) },
+				labels: chart.labels(times, chart.LIVE.every, new Intl.DateTimeFormat(undefined, chart.LIVE.axis)) };
+
+			const key = `live/${source.name}`;
+
+			this.drawChart(key != this.histKey);
+			this.histKey = key;
+
+			if (this.chartBody.firstChild !== this.chart.node)
+				dom.content(this.chartBody, this.chart.node);
+		}, () => {
+			if (request === this.historyRequest) {
+				this.hist = null;
+				this.chart.hide();
+				dom.content(this.chartBody, chartEmpty(_('Needs More Data'),
+					_('The statistics service keeps available history in RAM and starts again after each reboot.')));
+			}
+		});
+	},
+
+	/* the range switch and metric belong to collectd history; the live window
+	   has neither, so it shows a "Live" tag instead */
+	setLive(live) {
+		this.rangeCap.hidden = live;
+		this.metricMenu.hidden = live;
+		this.liveTag.hidden = !live;
 	},
 
 	/* the history plus one live point: the 500 ms samples since its last row */
