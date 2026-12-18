@@ -5,7 +5,8 @@
 A LuCI theme with a dark icon rail, section sub-navigation, card-based content
 and light/dark modes, plus the app views that use it: dashboard, topology,
 devices, client list, ports, traffic insights, an event log and a settings
-area covering Wi-Fi, networks, internet, VPN, firewall policy and updates.
+area covering Wi-Fi (including Channel AI), networks, internet, firewall
+policy and management.
 
 ## Origin
 
@@ -37,8 +38,7 @@ package's `NOTICE`.
 | `cortex-speedtest` | speed test |
 | `cortex-latency` | latency monitor |
 | `cortex-clientid` | client identification: names, vendors, device types |
-| `cortex-update` | update notifications |
-| `cortex-report` | redacted issue report |
+| `cortex-chanai` | Channel AI: automatic Wi-Fi channel optimisation |
 
 ## Licence
 

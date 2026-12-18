@@ -53,14 +53,32 @@ generic OpenWrt theme. Done, verified (JS parses, JSON valid, no dangling
 - **Kept (core views):** dashboard, topology, devices, clients, ports,
   insights, events, and Settings Overview/WiFi/Networks/Internet/Policy
   Engine/Management. The shared modules behind the removed pages
-  (`voice.js`, `update.js`, `wg.js`, `slot.js`) stay — dashboard/management/
-  overview still use them, so their call/update/WireGuard widgets remain
-  (only the dedicated pages and their menu links are gone). Dead links into
-  the removed pages were neutralised (devices/dashboard/management/dashw).
+  (`voice.js`, `wg.js`, `slot.js`) stay — dashboard/management/overview still
+  use them, so their WireGuard/widget pieces remain (only the dedicated pages
+  and their menu links are gone). Dead links into the removed pages were
+  neutralised (devices/dashboard/management/dashw).
 - **Fixed a latent crash:** `set/overview.js` required the deleted
   `cortex.tailscale`; the require and its `isDev` use are gone.
-- `PKG_RELEASE`: theme 3→4, app 17→18. `cortex-update` package untouched
-  (dashboard/management still read `cortex.update`).
+
+**Update/report removed, Channel AI restored (2026-12-18, commit `398e6ce`).**
+- **Removed packages:** `packages/cortex-update` and `packages/cortex-report`
+  are deleted. Their app UI modules (`cortex/update.js`, `cortex/update.css`,
+  `cortex/report.js`) are gone; the dashboard firmware state row and update
+  poll, the Management `upd.status()`/`report.available()` loads, Support row
+  and update comments/links are removed; dead update/report CSS is trimmed.
+  `luci-app-cortex` is r21. Verified on the 25.12.6 VM: both packages uninstall
+  cleanly, `cortex.update`/`cortex.report` ubus objects are absent, and their
+  view routes (`admin/settings/updates` etc.) and static JS return 404.
+- **Restored package:** `packages/cortex-chanai` (r3) is back from `431b5fb`,
+  with app `cortex/chanai.js`, `view/cortex/set/chanai.js`, `cortex/radio.js`,
+  `view/cortex/set/wifi.js`, menu node `admin/settings/wifi/chanai` and the
+  `cortex-chanai` ACL; `cortex/phy.js` is deleted. `luci-app-cortex` again
+  depends on `+cortex-chanai`. All exported functions in `chanai.uc` (39),
+  `chanai/sys.uc` (7) and `chanai/engine.uc` (1) close with `};` so they
+  compile on 25.12.6's ucode. Verified on the 25.12.6 VM: every installed
+  cortex module and rpcd object compiles, `cortex.chanai` answers
+  `status`/`get_settings`, the daemon runs, and `admin/settings/wifi/chanai`
+  serves HTTP 200 with `cortex/chanai.js` and `cortex/set/chanai.js` 200.
 
 ## 2. Decisions — locked 2026-12-10
 
@@ -70,8 +88,9 @@ generic OpenWrt theme. Done, verified (JS parses, JSON valid, no dangling
 | LuCI floor | **Snapshot / main only.** No 23.05 or 24.10 support |
 | Delivery | Prebuilt `all`-arch `.ipk` in GitHub Releases, plus feed instructions |
 | Branding | Neutral OpenWrt defaults. Nokia assets dropped |
-| Optional add-ons | **No pages** for packages that are not in OpenWrt firmware |
-| Bundled services | `cortex-common`, `cortex-speedtest`, `cortex-latency`, `cortex-clientid` ship with the app |
+| Optional add-ons | **No pages** for packages outside OpenWrt firmware — except `cortex-chanai` (restored 2026-12-18 at the user's request) |
+| Updates / report | **Removed:** `cortex-update` and `cortex-report` are not shipped and their UI is hidden (2026-12-18) |
+| Bundled services | `cortex-common`, `cortex-speedtest`, `cortex-latency`, `cortex-clientid`, `cortex-chanai` ship with the app |
 
 `cortex-multiwan` is dropped on my recommendation, not a user rule. mwan3 is the
 OpenWrt-native equivalent and adapts to the theme with zero work (see 4.6), so
@@ -84,18 +103,17 @@ users lose nothing. Easy to reverse.
 | Package | Role |
 |---|---|
 | `luci-theme-cortex` | Theme: de-branded, generic rail |
-| `luci-app-cortex` | Trimmed app. `DEPENDS += +cortex-common +cortex-speedtest +cortex-latency +cortex-clientid` |
+| `luci-app-cortex` | Trimmed app. `DEPENDS += +cortex-common +cortex-speedtest +cortex-latency +cortex-clientid +cortex-chanai` |
 | `cortex-common` | Shared ucode helpers |
 | `cortex-speedtest` | Speed test; userspace fallback built in |
 | `cortex-latency` | Latency monitor |
 | `cortex-clientid` | Client names, vendors, device types |
-| `cortex-update` | Update notices — GitHub repo made configurable |
-| `cortex-report` | Redacted issue report — GitHub repo made configurable |
+| `cortex-chanai` | Channel AI: passive Wi-Fi channel optimisation (ucode daemon, procd, rpcd `cortex.chanai`) |
 
 **Dropped**
 
-`cortex-tailscale`, `cortex-amneziawg`, `kmod-amneziawg`, `amneziawg-tools`,
-`cortex-chanai`, `cortex-nas`, `cortex-multiwan`.
+`cortex-update`, `cortex-report`, `cortex-tailscale`, `cortex-amneziawg`,
+`kmod-amneziawg`, `amneziawg-tools`, `cortex-nas`, `cortex-multiwan`.
 
 ## 4. Verified facts — do not re-derive
 
@@ -149,18 +167,20 @@ users lose nothing. Easy to reverse.
 14. **`logo.svg` carries a neutral glyph.** It defines `#glyph` (the header app
     tile in `header.ut`) and `#mark` (the login fallback in `sysauth.ut`), and
     is not trademarked. It is the natural base for a neutral default brand.
-15. **`cortex/chanai.js` was not only the Channel AI page.** It also held the
-    pure Wi-Fi phy math (`radio`, `isDfs`, `dfsOk`, `w160Ok`, `edge`,
-    `default2g`, `blocks`) that `wifi.js`, `radio.js`, `dashboard.js`, `dashw.js`
-    and `setup.js` use for the channel plan and DFS/160 MHz limits. It is now
-    `cortex/phy.js`, trimmed to those helpers; the rpcd layer, the state/error
-    string tables and the page are gone. Every consumer degrades the same way it
-    already did without the package: `dfsOk` false, `w160Ok` false, `caps` null,
-    `blocks` null, `default2g` `[1,6,11]`, `isDfs` the 5250-5730 MHz range.
+15. **`cortex/chanai.js` is the Channel AI module and the phy helper API.**
+    It holds the calls and state/error text tables for `cortex.chanai`, plus
+    the pure Wi-Fi phy helpers (`radio`, `isDfs`, `dfsOk`, `w160Ok`, `edge`,
+    `default2g`, `blocks`, `caps`) used by `wifi.js`, `radio.js`,
+    `dashboard.js` and `dashw.js` for channel plans and DFS/160 MHz limits.
+    Restored from upstream 2026-12-18; `cortex/phy.js` was only its temporary
+    split-out and is deleted. Without the package, consumers fall back to
+    `dfsOk` false, `w160Ok` false, `caps` null, `blocks` null, `default2g`
+    `[1,6,11]` and `isDfs` the 5250–5730 MHz range.
 16. **The shipped test harnesses still name removed files.** `tests/data/test.js`,
     `tests/setup/smoke.js` and `tests/ssot/rules.d/*.tsv` reference
-    `cortex/chanai.js` and the dropped pages. They are not installed and will
-    fail; decide whether to repair or drop them before relying on CI.
+    `cortex/chanai.js`, `update.js`/`report.js` and the dropped pages. They are
+    not installed and will fail; decide whether to repair or drop them before
+    relying on CI.
 17. **Upstream targets main's ucode, not 25.12's (verified 2026-12-18).**
     `g2425g-openwrt` builds on openwrt `main` @`43276866` (2026-12-01), whose
     ucode is 2026.12.13. The production router and the 25.12.6 VM both run
@@ -174,13 +194,16 @@ users lose nothing. Easy to reverse.
     `luci-app-cortex/.../rpcd/ucode/cortex-isp.uc` (90, 127). The Qwen session
     had patched `}` to `};` but missed all 7, so those modules failed to
     compile and the services answered nothing. Rewritten 2026-12-18 to field/
-    index access; `};` kept because both ucodes accept it. Verified on the
-    25.12.6 VM: every `/usr/share/ucode/cortex/*.uc` and every
-    `/usr/share/rpcd/ucode/*.uc` compiles under `ucode -c`, rpcd reloads all
-    `cortex.*` objects and the admin dashboard renders in the Cortex theme.
-    Compile-check a *module* via a wrapper (`import * as m from "path";`) and
-    an rpcd object as a raw script — direct `ucode -c` on a module falsely
-    reports `export`/`return` errors on this ucode.
+    index access; `};` kept because both ucodes accept it. Restored
+    `cortex-chanai` needed the same `};` on its 47 exported functions (39 in
+    `chanai.uc`, 7 in `chanai/sys.uc`, 1 in `chanai/engine.uc`). Verified on the
+    25.12.6 VM: every `/usr/share/ucode/cortex/*.uc` (including
+    `cortex/chanai/*.uc`) and every `/usr/share/rpcd/ucode/*.uc` compiles under
+    `ucode -c`, rpcd reloads all `cortex.*` objects and the admin dashboard
+    renders in the Cortex theme. Compile-check a *module* via a wrapper
+    (`import * as m from "path";`) and an rpcd object as a raw script — direct
+    `ucode -c` on a module falsely reports `export`/`return` errors on this
+    ucode.
 18. **Never rsync the Windows working tree into the build feed.** Git on
     `/mnt/d` checked out with `core.symlinks=false`/`core.filemode=false`
     flattened the 4 theme symlinks into 6-byte files containing `cortex`
@@ -196,15 +219,12 @@ users lose nothing. Easy to reverse.
     `/www/luci-static/cortex-dark -> cortex`,
     `/usr/share/ucode/luci/template/themes/cortex-dark -> cortex` and 755
     init.d/libexec/uci-defaults/sbin scripts.
-19. **`cortex-update`'s repo option is upstream, not a Qwen change.**
+19. **`cortex-update`'s repo option was upstream, not a Qwen change — resolved.**
     `cortex-update.settings.repo` (default `dtechterminal/g2425g-openwrt`) and
-    `REPO` already exist at `431b5fb`; work item 6 (neutralise update/report
-    repo coupling) is still open. The app's `update.js` tolerates a missing
-    `cortex.update` object; `report.js` likewise needs `cortex.report`.
-    Package-set scope is unresolved: user's latest note says only
-    `cortex-update` + `cortex-report` should be removed from upstream's
-    README list, while both are currently shipped and `cortex-chanai` (also
-    in that list) was deleted in `1e2032b`. Confirm before changing either.
+    `REPO` existed at `431b5fb`. Scope resolved 2026-12-18: both `cortex-update`
+    and `cortex-report` are removed, along with the app's `update.js` and
+    `report.js`, so there is no repo coupling left to neutralise. The app's
+    `data.js` `REPO_FALLBACK` remains only for documentation links.
 
 ## 5. Hardware vs generic split (app)
 
@@ -246,7 +266,9 @@ OpenWrt package.
       `dashboard.js`, `dashw.js`, `devices.js`, `setup.js`, `cortex-setup.uc`
       and `cortex-report.uc`. `cortex/chanai.js` became `cortex/phy.js`.
       `PKG_RELEASE` 16 → 17.
-- [ ] 6. Neutralise `cortex-update` and `cortex-report` repo coupling
+- [x] 6. Restore `cortex-chanai` and remove `cortex-update` / `cortex-report`
+      — done 2026-12-18 (commit `398e6ce`). `luci-app-cortex` r21,
+      `cortex-chanai` r3; all 7 packages built and verified on the 25.12.6 VM.
 - [ ] 7. Add `po/templates`
 - [ ] 8. CI: build `all`-arch ipks against a dated snapshot, tag the release with
       the LuCI commit
@@ -395,6 +417,14 @@ under `/mnt/d` works but is slow.
   release or they'll ship the wrong format.
 - **25.12 `lucihttp` build was transient** — it failed once, then built clean on
   retry. Theme built with `-i` for the VM test (VM already has luci-base).
+- **After adding or restoring a package in the feed, rerun `make defconfig`.**
+  `./scripts/feeds install -a -p cortex` alone leaves new symbols out of
+  `.config` and `make package/cortex-chanai/compile` silently does nothing
+  (exit 0, no apk). Confirmed 2026-12-18.
+- **Current set is 7 `all`-arch packages** (see §3). `cortex-chanai` r3
+  depends on `ucode-mod-nl80211` (plus `cortex-speedtest`, `cortex-common`),
+  which the VM pulls from its package feed; an offline router needs that
+  module in its firmware or feed.
 - **VM install loop VERIFIED end-to-end (2026-12-18):** all 8 `.apk` install on
   the 25.12.6 VM via `apk add --allow-untrusted`; rpcd ucode objects + theme
   assets present; `cascade.css` serves HTTP 200. `scp` to the VM needs `-O`
@@ -423,6 +453,9 @@ under `/mnt/d` works but is slow.
   dialog, so this degrades rather than breaks.
 - **The rail is design work, not porting.** The frame was built around eight
   Cortex views; making it correct on a stock router is the largest unknown.
+- **Channel AI was only verified on the radio-less 25.12.6 VM.** Modules
+  compile, the daemon runs, `cortex.chanai` answers and the page/route serve;
+  channel scanning and CSA switches have not been exercised on hardware.
 - The hardware/generic split came from static tracing. A view may still carry a
   hidden hardware assumption that only shows on a real router.
 - ~222 KB installed / ~120 KB ipk. Fine on 8 MB+, tight on 4 MB.

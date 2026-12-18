@@ -58,6 +58,7 @@ jobs:
           CONFIG_PACKAGE_cortex-latency=y
           CONFIG_PACKAGE_cortex-clientid=y
           CONFIG_PACKAGE_cortex-common=y
+          CONFIG_PACKAGE_cortex-chanai=y
           CONFIG_DEVEL=y
           CONFIG_CCACHE=y
           EOF
@@ -77,8 +78,7 @@ jobs:
           make package/cortex-latency/compile V=s
           make package/cortex-clientid/compile V=s
           make package/cortex-common/compile V=s
-          make package/cortex-update/compile V=s
-          make package/cortex-report/compile V=s
+          make package/cortex-chanai/compile V=s
 
       - name: Collect ipks
         run: |
