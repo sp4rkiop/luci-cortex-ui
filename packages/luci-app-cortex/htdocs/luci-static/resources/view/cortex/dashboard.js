@@ -148,7 +148,7 @@ return view.extend({
 			E('a', { 'class': 'u-ssl', 'href': L.url('admin/settings/internet'), 'data-tip': names.join(', ') }, [ cui.icon('lock') ]), t ]);
 	},
 
-	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs, router ]) {
+	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs, , router ]) {
 		this.certs = certs || [];
 		this.snap = snap;
 		this.router = router;

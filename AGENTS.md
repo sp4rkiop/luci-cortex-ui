@@ -292,8 +292,11 @@ users lose nothing. Easy to reverse.
     redrawn every 5 s. ACL grants `cortex.health router`. Verified on the
     25.12.6 VM with the built r25 `.apk`: live values and sparklines render
     in the left column, no new console errors (only the pre-existing
-    `cgi-exec` 404). Gotcha: ucode integer `/` truncates, so percentage math
-    multiplies by `100.0` before `int(... + 0.5)`.
+    `cgi-exec` 404). r26 fixed the `load()`/`render()` slot offset: `loadCss`
+    sits between `certs` and `router`, so the initial render had shown the
+    unavailable message until the 5 s poll. Gotcha: ucode integer `/`
+    truncates, so percentage math multiplies by `100.0` before
+    `int(... + 0.5)`.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
