@@ -288,8 +288,9 @@ users lose nothing. Easy to reverse.
     `/tmp` RAM disk), conntrack count/max and 30-sample CPU/memory histories
     (one sample per GAP=2 s, module state in rpcd). The card is **not** a
     dashboard widget — it sits in the console column (`.u-dcol`) above
-    Default WiFi Speeds, before the Dashboard Widgets button, and is
-    redrawn every 5 s. ACL grants `cortex.health router`. Verified on the
+    Default WiFi Speeds, before the Dashboard Widgets button, and has been
+    polled every 2 s since r30 (5 s before). ACL grants
+    `cortex.health router`. Verified on the
     25.12.6 VM with the built r25 `.apk`: live values and sparklines render
     in the left column, no new console errors (only the pre-existing
     `cgi-exec` 404). r26 fixed the `load()`/`render()` slot offset: `loadCss`
@@ -328,19 +329,24 @@ users lose nothing. Easy to reverse.
     `admin/services/*` child, and `Refreshing` is stock LuCI's `poll-start`
     indicator in `luci.js` (also present in the baseline).
 
-23. **Dashboard r29 (2026-12-19, luci-app-cortex r29).** Router health
+23. **Dashboard r30 (2026-12-19, luci-app-cortex r30).** Router health
     moved above Default WiFi Speeds; Processor/Memory stay side by side at
-    their original size (`.u-hw-duo`, 28px sparklines), restyled only to match
-    the throughput graph: blue gradient area (.45/.06 stops), 1px line, no end
-    dot, viewBox 0 0 100 28. `.u-ip6` `max-width` 60% → 100% stops desktop
-    ellipsis without shrinking the full mobile address. The 5 GHz channel strip
-    keeps all 25 bars/highlights but hides alternating labels at ≤640px
-    (`dashw.js` adds `.u-dchan-b5`). Verified on 192.168.1.1 in headless Edge:
-    r29 renders side-by-side 131×28 px (desktop) / 164×28 px (mobile)
-    sparklines with the gradient and 1px line; IPv6 and channel labels were
-    checked at 1280/1000/641/640/390/360/320px (untruncated, no overlaps, no
-    horizontal overflow), with only the pre-existing `cgi-exec` 404 in the
-    console.
+    their original size (`.u-hw-duo`, 28px sparklines). r30 makes them match
+    the throughput graph's live behaviour: `cortex-health.uc` returns sample
+    times (`cpu_hist_t`, `mem_hist_t`) with each 2 s history sample, the
+    dashboard polls it every 2 s, and `dashboard.js` paints both through
+    `chart.sparkPaint`/`chart.sparkScroll` in a 20 s window. That gives stepped
+    paths with flat plateaus, 1px blue line, .45/.06 gradient fill, and
+    continuous right-to-left glide (paused by `prefers-reduced-motion`).
+    `.u-ip6` `max-width` 60% → 100% stops desktop ellipsis without shrinking the
+    full mobile address. The 5 GHz channel strip keeps all 25 bars/highlights
+    but hides alternating labels at ≤640px (`dashw.js` adds `.u-dchan-b5`).
+    Verified on 192.168.1.1 in headless Edge: r30 renders side-by-side
+    131×28 px (desktop) / 164×28 px (mobile) stepped paths with H/V segments,
+    changing `translate(...)` between frames and new samples every 2 s; IPv6
+    and channel labels were checked at 1280/1000/641/640/390/360/320px
+    (untruncated, no overlaps, no horizontal overflow), with only the
+    pre-existing `cgi-exec` 404 in the console.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
