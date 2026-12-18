@@ -235,8 +235,8 @@ return baseclass.extend({
 				if (!c)
 					return '';
 
-				const more = E('a', { 'href': L.url('admin/settings/phone'), 'aria-label': _('Call log') }, [
-					c.missed ? data.chip(c.missed == 1 ? _('1 missed') : _('%d missed').format(c.missed), 'bad') : '', cui.icon('chevron-right') ]);
+				const more = E('span', {}, [
+					c.missed ? data.chip(c.missed == 1 ? _('1 missed') : _('%d missed').format(c.missed), 'bad') : '' ]);
 
 				return box(N.calls, c.calls.length ? E('div', { 'class': 'u-dcalls' }, c.calls.map(callRow)) :
 					E('div', { 'class': 'u-wempty sm' }, [ _('No calls yet') ]), more, 'u-w-half u-dcallsw');

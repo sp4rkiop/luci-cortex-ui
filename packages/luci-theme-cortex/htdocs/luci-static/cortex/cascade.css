@@ -71,7 +71,7 @@
 	--u-up: #a354e3;
 
 	--u-header: var(--u-n02);
-	--u-logo-c: #005aff;
+	--u-logo-c: #43b0e8;
 	--u-panel: var(--u-n01);
 	--u-card: #fff;
 	--u-cap-on: #fff;
@@ -166,7 +166,7 @@
 }
 
 :root[data-darkmode="true"] {
-	--u-logo-c: #5c9bff;
+	--u-logo-c: #7cc9f0;
 	--u-ink: 249, 250, 250;
 	--u-page: #131416;
 	--u-n01: #1c1e21;
@@ -340,17 +340,17 @@ form.inline { display: inline; margin-bottom: 0; }
 }
 
 /* 10.6 classic frame (body.u-frame-classic, set in header.ut): the 50x50
-   application tile, our own white Cortex glyph on the measured blue
-   (#006eff at the top centre to #003c9e at the foot), then the app label
-   at x=66: the brand wordmark and the router name in the quiet 19/28
-   text-3 role. A later console frame adds its own rules under its class. */
+   application tile, our white OpenWrt mark on OpenWrt navy (#072342), then
+   the app label at x=66: the brand wordmark and the router name in the
+   quiet 19/28 text-3 role. A later console frame adds its own rules under
+   its class. */
 .u-brand {
 	display: grid;
 	place-items: center;
 	flex: none;
 	width: 50px;
 	height: 50px;
-	background: #005aff;	/* nokia.com favicon blue */
+	background: #072342;	/* OpenWrt navy */
 	color: #fff;
 }
 
@@ -526,9 +526,6 @@ span.u-logo, span.u-login-logo {
 body.u-k-set { --u-side-w: 220px; }
 body.u-k-side { --u-side-w: 277px; }
 body.u-fold { --u-side-w: 0px; }
-/* the setup wizard is a focused page: no icon rail (it has Skip setup) */
-body.u-wizard { --u-rail-w: 0px; --u-strip-h: 0px; }
-body.u-wizard #u-rail { display: none; }
 
 #u-side {
 	position: fixed;

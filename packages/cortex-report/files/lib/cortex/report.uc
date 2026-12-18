@@ -73,7 +73,7 @@ export function module_facts(which, ucode) {
 	try { r = json(out ?? ''); } catch (e) { r = null; }
 
 	return type(r) == 'object' ? r : null;
-}
+};
 
 /* FW_FALLBACK only stands in for a firmware without g2425g.voice / .cwmp */
 export const FW_FALLBACK = {
@@ -95,7 +95,7 @@ export function fw_paths(voice, cwmp) {
 				out[k] = v;
 
 	return out;
-}
+};
 
 /* the releases' repository: cortex-update's setting when it is installed */
 export const REPO_FALLBACK = 'dtechterminal/g2425g-openwrt';
@@ -105,7 +105,7 @@ export function repo(update) {
 
 	/* cortex.update repo() returns only a checked owner/name */
 	return type(r) == 'string' && r != '' ? r : REPO_FALLBACK;
-}
+};
 
 /* "Firmware: ..." of the summary: module_facts('update') installed, else
    the stamp as it is */
@@ -116,7 +116,7 @@ export function firmware_line(update, rel) {
 		return `${i.release ?? i.revision} (${i.flavour ?? '?'})`;
 
 	return join(' ', split(trim(rel ?? ''), '\n'));
-}
+};
 
 /*
  * The ports whose links the report shows: the LAN ports the board names
@@ -136,7 +136,7 @@ export function report_ports(board, brif, pon) {
 			push(out, p);
 
 	return out;
-}
+};
 
 /* UCI option names whose values are private */
 export const SENSITIVE = regexp('^(password|passwd|pass|key|psk|sae_password|secret|token|' +
@@ -167,7 +167,7 @@ export function sensitive_option(config, opt) {
 	/* g2425g-voice: the account's user part is the phone number */
 	if (config == 'g2425g-voice' && opt in [ 'user', 'auth_user', 'username', 'contact_user' ]) return true;
 	return false;
-}
+};
 
 function ipv4_kind(s) {
 	let o = map(split(s, '.'), (x) => +x);
@@ -250,7 +250,7 @@ export function ipv6_kind(s) {
 	if ((g[0] & 0xfe00) == 0xfc00) return 'ula';
 	if (g[0] == 0 && g[1] == 0 && g[2] == 0 && g[3] == 0 && g[4] == 0 && g[5] == 0xffff) return 'mapped';
 	return 'global';
-}
+};
 
 /*
  * redactor(secrets) -> { text(s) -> s, counts }
@@ -402,7 +402,7 @@ export function redactor(secrets) {
 	};
 
 	return { text, counts };
-}
+};
 
 /* the UCI dump with sensitive options masked: lines "config.section.option='value'" */
 export function uci_dump(c, configs) {
@@ -430,7 +430,7 @@ export function uci_dump(c, configs) {
 	}
 
 	return join('\n', out) + '\n';
-}
+};
 
 /* [ [ value, kind ] ] from every sensitive UCI option */
 export function uci_secrets(c, configs) {
@@ -453,4 +453,4 @@ export function uci_secrets(c, configs) {
 	}
 
 	return out;
-}
+};

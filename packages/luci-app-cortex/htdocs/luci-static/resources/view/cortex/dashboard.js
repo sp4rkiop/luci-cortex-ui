@@ -15,7 +15,6 @@
 
 'require cortex.update as upd';
 'require cortex.voice as voice';
-'require cortex.brand as brand';
 'require cortex.radio as radio';
 'require cortex.nlbw as nlbw';
 
@@ -806,9 +805,7 @@ return view.extend({
 
 		dom.content(this.console, [
 			E('section', { 'class': 'u-box u-console' }, [
-				E('div', { 'class': 'u-dident' }, [ brand.PHOTO_MODEL.test(b.model || '')
-					? E('img', { 'class': 'u-dphoto', 'src': `${L.resource('cortex/router-sm.webp')}?v=${L.env.resource_version}`, 'alt': '', 'width': 46, 'height': 38 })
-					: cui.glyph('gateway'), E('strong', {}, [ b.hostname || '?' ]) ]),
+				E('div', { 'class': 'u-dident' }, [ cui.glyph('gateway'), E('strong', {}, [ b.hostname || '?' ]) ]),
 				E('div', { 'class': 'u-chain' }, [
 					chainItem('router', 1, _('Gateway')),
 					E('i', { 'class': 'u-chain-l' }),
@@ -822,7 +819,7 @@ return view.extend({
 					[ _('Gateway IP'), (s.lan?.['ipv4-address'] || [])[0]?.address || '-' ],
 					[ _('System Uptime'), this.uptimeEl ],
 					[ `Cortex ${u?.installed?.release || ''}`.trim(),
-						E('a', { 'class': `u-dfw${fwNew ? ' new' : ''}`, 'href': L.url('admin/settings/updates'), 'data-tip': fwTip }, [ fwState ]) ],
+						E('span', { 'class': `u-dfw${fwNew ? ' new' : ''}`, 'data-tip': fwTip }, [ fwState ]) ],
 					[ `${rel.distribution || 'OpenWrt'} ${rel.version || ''}`.trim(), E('span', { 'data-tip': rel.revision || null }, [ owRev || '-' ]) ]
 				])),
 				E('div', { 'class': 'u-dsep' }),

@@ -68,17 +68,6 @@
 			}
 		}
 	},
-	"admin/webphone": {
-		"title": "Web Phone",
-		"order": 6,
-		"action": {
-			"type": "view",
-			"path": "cortex/webphone"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex" ]
-		}
-	},
 	"admin/status/logs/events": {
 		"title": "Events",
 		"order": 0,
@@ -142,28 +131,6 @@
 		},
 		"depends": {
 			"acl": [ "luci-app-cortex" ]
-		}
-	},
-	"admin/settings/vpn": {
-		"title": "VPN",
-		"order": 5,
-		"action": {
-			"type": "view",
-			"path": "cortex/set/vpn"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex-vpn" ]
-		}
-	},
-	"admin/settings/cybersecure": {
-		"title": "CyberSecure",
-		"order": 6,
-		"action": {
-			"type": "view",
-			"path": "cortex/set/cybersecure"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex-vpn" ]
 		}
 	},
 	"admin/settings/security": {
@@ -238,53 +205,12 @@
 			"acl": [ "luci-app-cortex" ]
 		}
 	},
-	"admin/settings/updates": {
-		"title": "Updates",
-		"order": 20,
-		"action": {
-			"type": "view",
-			"path": "cortex/set/updates"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex" ]
-		}
-	},
 	"admin/settings/management": {
 		"title": "Management",
 		"order": 21,
 		"action": {
 			"type": "view",
 			"path": "cortex/set/management"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex" ]
-		}
-	},
-	"admin/settings/hardware": {
-		"title": "Hardware extensions",
-		"order": 22,
-		"action": {
-			"type": "firstchild"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex" ]
-		}
-	},
-	"admin/settings/hardware/phone": {
-		"title": "Phone",
-		"order": 1,
-		"action": {
-			"type": "view",
-			"path": "cortex/set/phone"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex" ]
-		}
-	},
-	"admin/settings/phone": {
-		"action": {
-			"type": "alias",
-			"path": "admin/settings/hardware/phone"
 		},
 		"depends": {
 			"acl": [ "luci-app-cortex" ]
@@ -297,15 +223,6 @@
 		},
 		"depends": {
 			"acl": [ "luci-app-cortex" ]
-		}
-	},
-	"admin/setup": {
-		"action": {
-			"type": "view",
-			"path": "cortex/setup"
-		},
-		"depends": {
-			"acl": [ "luci-app-cortex", "luci-app-cortex-setup" ]
 		}
 	}
 }

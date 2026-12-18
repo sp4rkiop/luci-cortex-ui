@@ -24,7 +24,7 @@ export function router_seed(netdir) {
 	}
 
 	return null;
-}
+};
 
 /* stable 0..n-1 from a per-router seed (MAC), so routers spread out */
 export function spread(seed, n) {
@@ -34,14 +34,14 @@ export function spread(seed, n) {
 		h = ((h * 33) ^ ord(seed, i)) & 0x7fffffff;
 
 	return h % n;
-}
+};
 
 /* 'H:MM' or 'HH:MM', 00:00-23:59 -> [ h, m ], else null */
 export function parse_time(t) {
 	const m = match(t ?? '', /^([01]?[0-9]|2[0-3]):([0-5][0-9])$/);
 
 	return m ? [ +m[1], +m[2] ] : null;
-}
+};
 
 /* every writer of root's crontab takes this lock directory */
 export const CRONTAB_LOCK = '/var/lock/cortex-crontab.lock';
@@ -54,7 +54,7 @@ export function crontab_merge(text, line, tag) {
 	if (line) push(keep, line);
 
 	return length(keep) ? join('\n', keep) + '\n' : '';
-}
+};
 
 /*
  * Put our line (tagged `tag`) into root's crontab, or take it out when
@@ -104,7 +104,7 @@ export function crontab_update(line, tag, path, install, lockdir) {
 	if (locked) fs.rmdir(lockdir);
 
 	return { changed: text != old, ok: ok };
-}
+};
 
 /*
  * Well-known public DNS resolvers (Google, Cloudflare, Quad9, OpenDNS).

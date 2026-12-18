@@ -12,16 +12,15 @@
  */
 
 /* [ menu node under admin, icon, label, group ]. The 10.6 classic rail
-   order: Dashboard, Topology, Devices, Client Devices, Ports, AirView,
-   Insights, Admins, then Settings and Logs below the divider. AirView and
-   Admins open the router's real counterparts (see RAIL_ALIAS). */
+   order: Dashboard, Topology, Devices, Client Devices, Ports, Insights,
+   Admins, then Settings and Logs below the divider. Admins opens the
+   router's real counterpart (see RAIL_ALIAS). */
 const RAIL = [
 	[ 'dashboard', 'gauge', _('Dashboard'), 0 ],
 	[ 'topology', 'waypoints', _('Topology'), 0 ],
 	[ 'devices', 'router', _('Devices'), 0 ],
 	[ 'clients', 'monitor-smartphone', _('Client Devices'), 0 ],
 	[ 'ports', 'ethernet-port', _('Ports'), 0 ],
-	[ 'airview', 'radio-tower', _('AirView'), 0 ],
 	[ 'insights', 'chart-column', _('Insights'), 0 ],
 	[ 'admins', 'users-round', _('Admins'), 0 ],
 	[ 'settings', 'settings', _('Settings'), 1 ],
@@ -29,10 +28,8 @@ const RAIL = [
 ];
 
 /* Rail slots without a Cortex view of their own: the first installed page
-   wins. AirView is the radio spectrum view (LuCI's channel analysis, else
-   the WiFi settings); Admins is the local administrator account. */
+   wins. Admins is the local administrator account. */
 const RAIL_ALIAS = {
-	airview: [ 'status/channel_analysis', 'settings/wifi' ],
 	admins: [ 'settings/management#password', 'system/admin' ]
 };
 
@@ -63,15 +60,13 @@ const SEP_AFTER = { overview: 1, traffic: 1 };
 
 /* Native settings pages (luci-app-cortex, admin/settings/*). When they
    exist, every other page moves under "Advanced (LuCI)". The 11.1 sidebar:
-   Overview | WiFi, Networks, Internet, VPN, CyberSecure | Policy Engine
-   (collapsible) | the router's model: Updates, Management, Phone. A page
-   not listed here joins the second section in its menu order; a page with
-   pages of its own is a collapsible parent, except in the device section,
-   where its pages (Hardware extensions › Phone) are listed directly. */
-const NATIVE_SECTION = { overview: 0, policy: 2, updates: 3, management: 3, hardware: 3 };
-const NATIVE_ICON = { overview: 'binoculars', wifi: 'wifi', networks: 'network', internet: 'globe', vpn: 'monitor-check', cybersecure: 'shield',
+   Overview | WiFi, Networks, Internet | Policy Engine (collapsible) |
+   Management. A page not listed here joins the second section in its menu
+   order; a page with pages of its own is a collapsible parent. */
+const NATIVE_SECTION = { overview: 0, policy: 2, management: 3 };
+const NATIVE_ICON = { overview: 'binoculars', wifi: 'wifi', networks: 'network', internet: 'globe',
 	policy: 'list', zones: 'grid-2x2', objects: 'box', table: 'list-checks', routing: 'route',
-	updates: 'hard-drive-download', management: 'server-cog', phone: 'phone' };
+	management: 'server-cog' };
 const MODEL = 'cortex.model';
 
 function media() {
@@ -95,8 +90,6 @@ function byId(id) {
 	return document.getElementById(id);
 }
 
-/* the setup wizard's first-run marker (luci-app-cortex, rpcd cortex.setup) */
-const callSetupStatus = rpc.declare({ object: 'cortex.setup', method: 'status', expect: { '': {} } });
 const callBoard = rpc.declare({ object: 'system', method: 'board', expect: { '': {} } });
 
 function store(k, v) {
@@ -110,58 +103,18 @@ function store(k, v) {
 }
 
 /* the device section's heading: the board model without its vendor
-   ("Nokia G-2425G" -> "G-2425G"), as 11.1 shows "UDM SE" */
+   ("Vendor Model" -> "Model"), as 11.1 shows "UDM SE" */
 function modelName(m) {
 	const w = String(m || '').trim().split(/\s+/);
 
 	return w.length > 1 ? w.slice(1).join(' ') : w[0] || '';
 }
-const SETUP_SEEN = 'cortex.setup.checked';
 
 return baseclass.extend({
 	__init__() {
 		this.bindChrome();
 		this.quietApply();
-		ui.menu.load().then((tree) => { this.render(tree); return this.setupGate(tree); })
-			/* firmware update popup (luci-app-cortex + cortex-update), after the
-			   frame; never over the setup wizard or while moving to it */
-			.then((wizard) => wizard ? null : L.require('cortex.update').then((u) => u.popup())).catch(() => {});
-	},
-
-	/*
-	 * The setup wizard (admin/setup) opens by itself once per login (browser
-	 * session and LuCI session), while the router has not finished or skipped
-	 * it (cortex.setup.done). -> true on the wizard page or when moving
-	 * there. Without the wizard's menu node (package or ACL missing) it
-	 * asks nothing.
-	 */
-	setupGate(tree) {
-		const path = L.env.dispatchpath || [];
-		const node = tree?.children?.admin?.children?.setup;
-
-		if (path[0] != 'admin' || !L.env.sessionid)
-			return Promise.resolve(false);
-		if (path[1] == 'setup')
-			return Promise.resolve(true);
-		if (!node?.satisfied)
-			return Promise.resolve(false);
-
-		try {
-			if (sessionStorage.getItem(`${SETUP_SEEN}.${L.env.sessionid}`))
-				return Promise.resolve(false);
-			sessionStorage.setItem(`${SETUP_SEEN}.${L.env.sessionid}`, '1');
-		}
-		catch (e) {
-			return Promise.resolve(false);
-		}
-
-		return L.resolveDefault(callSetupStatus(), null).then((st) => {
-			if (st?.done !== false)
-				return false;
-
-			location.href = L.url('admin/setup');
-			return true;
-		});
+		ui.menu.load().then((tree) => this.render(tree)).catch(() => {});
 	},
 
 	/*

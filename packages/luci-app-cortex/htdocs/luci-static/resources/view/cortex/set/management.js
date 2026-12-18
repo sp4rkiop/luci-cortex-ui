@@ -35,12 +35,6 @@ return view.extend({
 	},
 
 	render([ , , zones, st, devIcons, us, , cl, , info, board, vs, isp, canReport ]) {
-		/* System › Firmware moved to Updates; a trial boot keeps it here */
-		if (location.hash == '#firmware' && us && !slot.isTrial(st)) {
-			location.replace(L.url('admin/settings/updates'));
-			return E('div');
-		}
-
 		this.zones = zones || {};
 		this.canReport = canReport;
 		this.devIcons = devIcons;
@@ -310,7 +304,7 @@ return view.extend({
 		];
 	},
 
-	/* firmware slots, the setup wizard and a restart with a confirmation */
+	/* firmware slots, support and a restart with a confirmation */
 	controls() {
 		const reboot = (ev) => {
 			const opener = ev.currentTarget;
@@ -336,8 +330,6 @@ return view.extend({
 
 		return [
 			this.slot ? set.box(_('Firmware slots'), 'hard-drive', slot.card(this.slot, (s) => { this.slot = s; this.draw(); })) : '',
-			this.row(_('Firmware'), this.link(null, _('Updates') + ' ›', { href: L.url('admin/settings/updates') })),
-			this.row(_('Setup'), this.link('list-checks', _('Run setup again'), { href: L.url('admin/setup') })),
 			this.canReport ? this.row(_('Support'), E('div', { 'class': 'u-bk-col' }, [ report.button(),
 				E('p', { 'class': 'u-fhelp' }, [ _('Makes a report of the router\'s status and logs with private details hidden, and opens a GitHub issue for it.') ]) ])) : '',
 			this.row(_('Restart'), E('button', { 'type': 'button', 'class': 'btn u-danger', 'click': reboot }, [ data.icon('power'), ' ', _('Restart') ]))

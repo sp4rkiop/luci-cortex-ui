@@ -503,9 +503,6 @@ const rrdPath = (host, dev, plugin, file) => `${RRD_DIR}/${host}/${plugin || 'in
 const REPO_FALLBACK = 'dtechterminal/g2425g-openwrt';
 const repoUrl = (path, st) => `https://github.com/${st?.repo || REPO_FALLBACK}${path || ''}`;
 
-/* the Phone settings page (Settings > Hardware > Phone) */
-const PHONE_PAGE = 'admin/settings/hardware/phone';
-
 /* a stylesheet of cortex/, once per page: resolves once it has loaded */
 function loadCss(name) {
 	const have = document.querySelector(`link[data-cortex-${name}]`);
@@ -562,7 +559,7 @@ return baseclass.extend({
 	HHMM, vHHMM, ago, fmtMs, fmtCallDur, phoneLabel, CALL_DIR, callIcon,
 	DATETIME, TIMEOFDAY, fmtDateTime, linkSpeed, speedName: linkSpeed,
 	FP_CDN: FP_BASE, ispLogo, RRD_DIR, rrdPath,
-	REPO_FALLBACK, repoUrl, PHONE_PAGE,
+	REPO_FALLBACK, repoUrl,
 	svgEl, store, chip,
 
 	fmtBytes(n) {

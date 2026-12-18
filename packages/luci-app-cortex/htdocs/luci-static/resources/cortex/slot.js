@@ -6,12 +6,12 @@
 'require cortex.data as data';
 
 /*
- * Firmware slot of a dual-image board (the Nokia G-2425G port): which slot
- * runs, whether this boot is a one-shot trial that falls back to the stock
- * firmware, and the "Keep OpenWrt" / "Return to stock" actions. Backed by
- * the rpcd object g2425g.slot (g2425g-bootflag); on boards without it,
- * status() resolves to null and nothing is shown. Every action is checked
- * with a dry run first. Licensed to the public under the Apache License 2.0.
+ * Firmware slot of a dual-image board: which slot runs, whether this boot is
+ * a one-shot trial that falls back to the stock firmware, and the "Keep
+ * OpenWrt" / "Return to stock" actions. Backed by the rpcd object g2425g.slot
+ * (g2425g-bootflag); on boards without it, status() resolves to null and
+ * nothing is shown. Every action is checked with a dry run first. Licensed to
+ * the public under the Apache License 2.0.
  */
 
 const callStatus = rpc.declare({ object: 'g2425g.slot', method: 'status' });
@@ -97,7 +97,7 @@ return baseclass.extend({
 
 	revert() {
 		return guarded(callRevert, _('Return to the stock firmware?'), [
-			E('p', {}, [ _('The router restarts into the Nokia firmware in slot A. Every device loses its connection while it restarts.') ]),
+			E('p', {}, [ _('The router restarts into the stock firmware in slot A. Every device loses its connection while it restarts.') ]),
 			E('p', {}, [ _('OpenWrt stays in slot B. To come back to it later, run the installer again from the stock firmware.') ])
 		], _('Return to stock'), 'cbi-button-negative important', () => {
 			ui.showModal(_('Restarting into the stock firmware…'), [

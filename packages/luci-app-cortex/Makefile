@@ -9,16 +9,17 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=luci-app-cortex
 LUCI_NAME:=luci-app-cortex
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=17
+PKG_RELEASE:=20
 
 LUCI_TITLE:=Cortex network views
 LUCI_DESCRIPTION:=Dashboard, devices, client list with actions, ports, \
 	topology, traffic insights and an event log.
-# Settings > VPN uses luci-proto-wireguard (rpc luci.wireguard, which needs
-# wireguard-tools and kmod-wireguard) and draws client QR codes with
-# luci-lib-uqr (cortex/wg.js); the firmware's diffconfig selects the same.
-# The dashboard and the client list read cortex.speedtest, cortex.latency and
-# cortex.clientid, so those services ship with the app rather than as options.
+# The Overview page's WireGuard servers use luci-proto-wireguard (rpc
+# luci.wireguard, which needs wireguard-tools and kmod-wireguard) and draw
+# client QR codes with luci-lib-uqr (cortex/wg.js); the firmware's diffconfig
+# selects the same. The dashboard and the client list read cortex.speedtest,
+# cortex.latency and cortex.clientid, so those services ship with the app
+# rather than as options.
 LUCI_DEPENDS:=+luci-base +luci-theme-cortex +luci-proto-wireguard +luci-lib-uqr \
 	+cortex-common +cortex-speedtest +cortex-latency +cortex-clientid
 LUCI_PKGARCH:=all

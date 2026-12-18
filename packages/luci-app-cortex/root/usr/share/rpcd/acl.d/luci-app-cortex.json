@@ -1,6 +1,6 @@
 {
 	"luci-app-cortex": {
-		"description": "Grant access to the Cortex views (dashboard, devices, clients, ports, topology, insights, events), client actions, client naming and the settings pages (including the Policy Engine, Updates and Management, and the Internet page's SQM, UPnP and Dynamic DNS settings)",
+		"description": "Grant access to the Cortex views (dashboard, devices, clients, ports, topology, insights, events), client actions, client naming and the settings pages (including the Policy Engine and Management, the Overview page's WireGuard servers, and the Internet page's SQM, UPnP and Dynamic DNS settings)",
 		"read": {
 			"ubus": {
 				"system": [ "board", "info" ],
@@ -11,6 +11,7 @@
 				"network.wireless": [ "status" ],
 				"luci-rpc": [ "getNetworkDevices", "getWirelessDevices", "getHostHints", "getDHCPLeases" ],
 				"luci": [ "getBuiltinEthernetPorts", "getTimezones", "getLEDs" ],
+				"luci.wireguard": [ "getWgInstances" ],
 				"iwinfo": [ "info", "assoclist", "freqlist", "txpowerlist", "countrylist" ],
 				"file": [ "read", "list", "exec" ],
 				"uci": [ "get", "changes" ],
@@ -55,25 +56,10 @@
 				"cortex.brand": [ "logo_set", "logo_remove" ],
 				"cortex.wan": [ "mtu_probe", "acme_eab", "acme_renew", "cert_export", "cert_import", "upstream6" ],
 				"luci": [ "setPassword" ],
+				"luci.wireguard": [ "generateKeyPair", "getPublicAndPrivateKeyFromPrivate", "generatePsk" ],
 				"system": [ "reboot" ]
 			},
 			"uci": [ "dhcp", "firewall", "network", "wireless", "system", "luci", "sqm", "upnpd", "ddns", "dropbear", "acme", "uhttpd", "ttyd" ]
-		}
-	},
-	"luci-app-cortex-setup": {
-		"description": "Grant access to the Cortex setup wizard: first-run state, the WiFi country list, the hardware NAT switch for the next boot, and the settings it offers (SSH, ad blocking, UPnP, language)",
-		"read": {
-			"ubus": {
-				"cortex.setup": [ "status" ],
-				"iwinfo": [ "countrylist" ]
-			},
-			"uci": [ "cortex", "dropbear", "luci", "adblock-fast", "upnpd" ]
-		},
-		"write": {
-			"ubus": {
-				"cortex.setup": [ "set_done", "set_ppe" ]
-			},
-			"uci": [ "cortex", "dropbear", "luci", "adblock-fast", "upnpd" ]
 		}
 	}
 }

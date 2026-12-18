@@ -65,7 +65,7 @@ export function parse_version(v) {
 	const m = match(v ?? '', /^v([0-9]{1,9}(\.[0-9]{1,9}){0,5})$/);
 
 	return m ? map(split(m[1], '.'), (p) => int(p)) : null;
-}
+};
 
 /* -1, 0 or 1; null when either side is not a v-tag */
 export function compare(a, b) {
@@ -80,7 +80,7 @@ export function compare(a, b) {
 	}
 
 	return 0;
-}
+};
 
 /*
  * installed vs latest:
@@ -99,7 +99,7 @@ export function classify(installed, latest) {
 	if (c == null) return 'unknown';
 
 	return c < 0 ? 'upgrade' : c == 0 ? 'current' : 'newer';
-}
+};
 
 /* /etc/g2425g-release: RELEASE=... FLAVOUR=... (shell syntax, maybe quoted;
    the firmware's ci/build.sh writes it unquoted) */
@@ -115,7 +115,7 @@ export function parse_release_file(text) {
 	if (!(out.flavour in [ 'release', 'dev' ])) out.flavour = null;
 
 	return out;
-}
+};
 
 const FLAVOUR_SH = '/lib/g2425g/flavour.sh';
 let image_flavour = null;	/* fixed when the image is built: asked once */
@@ -161,7 +161,7 @@ export function installed(release_file, rom_key) {
 	}
 
 	return r;
-}
+};
 
 /* ---------------------------------------------------------------------
  * GitHub release
@@ -224,12 +224,12 @@ export function parse_release(text, allow_http) {
 		return { error: `release ${out.tag} has no ${SUMS}` };
 
 	return out;
-}
+};
 
 /* where the assets of release `tag` of `repo` (owner/name) are downloaded */
 export function release_base(repo, tag) {
 	return `https://github.com/${repo}/releases/download/${tag}`;
-}
+};
 
 /*
  * May the download of release asset `name` of `tag` come from `url`? Only
@@ -244,7 +244,7 @@ export function release_url_ok(url, repo, tag, name, allow_http) {
 		return true;
 
 	return lc(url) == lc(release_base(repo, tag) + '/' + name);
-}
+};
 
 /* SHA256SUMS text -> the hex hash of `name`, or null */
 export function parse_sums(text, name) {
@@ -255,7 +255,7 @@ export function parse_sums(text, name) {
 	}
 
 	return null;
-}
+};
 
 /* HTTP response headers (curl -D) -> { status, etag, remaining, reset } */
 export function parse_headers(text) {
@@ -280,7 +280,7 @@ export function parse_headers(text) {
 	}
 
 	return out;
-}
+};
 
 /* ---------------------------------------------------------------------
  * settings and schedule
@@ -304,7 +304,7 @@ export function check_settings(s) {
 		return { error: 'repo', message: 'repo must be owner/name' };
 
 	return out;
-}
+};
 
 /*
  * The stored settings (uci cortex-update.settings), checked; the defaults
@@ -323,17 +323,17 @@ export function load_settings(c) {
 	const s = check_settings(c.get_all(CONF, SECTION) ?? {});
 
 	return s.error ? check_settings({}) : s;
-}
+};
 
 /* the releases' repository (owner/name): the configured one, else REPO */
 export function repo(c) {
 	return load_settings(c).repo;
-}
+};
 
 /* the board this router reports, else BOARD (path is for tests) */
 export function board(path) {
 	return trim(fs.readfile(path ?? BOARD_FILE) ?? '') || BOARD;
-}
+};
 
 /* the daily crontab entry, or null when checks are off: { line, minute, hour } */
 export function cron_entry(s, seed, cmd) {
@@ -343,7 +343,8 @@ export function cron_entry(s, seed, cmd) {
 
 	cmd ??= `${CLI} auto >/dev/null 2>&1`;
 
-	let [ h, m ] = parse_time(s.time);
+	const hm = parse_time(s.time);
+	let h = hm[0], m = hm[1];
 
 	/* a different spread than the speed test's, so the two do not line up */
 	m += spread('update-' + (seed ?? ''), 15);
@@ -354,12 +355,12 @@ export function cron_entry(s, seed, cmd) {
 	}
 
 	return { line: `${m} ${h} * * * ${cmd} ${TAG}`, minute: m, hour: h };
-}
+};
 
 /* crontab text with our line replaced (or removed when line is null) */
 export function crontab_merge(text, line) {
 	return common.crontab_merge(text, line, TAG);
-}
+};
 
 /*
  * Put our line into root's crontab (or take it out when line is null),
@@ -368,7 +369,7 @@ export function crontab_merge(text, line) {
  */
 export function crontab_update(line, path, install, lockdir) {
 	return common.crontab_update(line, TAG, path, install, lockdir);
-}
+};
 
 /* ---------------------------------------------------------------------
  * locks (directories with a pid file, under the run directory)
@@ -378,7 +379,7 @@ export function alive(pid) {
 	const cmd = pid > 0 ? fs.readfile(`/proc/${pid}/cmdline`) : null;
 
 	return cmd != null && index(cmd, 'cortex-update') >= 0;
-}
+};
 
 /* a run of `name` (check, download, install) holds its lock */
 export function busy(run, name) {
@@ -390,7 +391,7 @@ export function busy(run, name) {
 	const pid = +(fs.readfile(`${d}/pid`) ?? 0);
 
 	return alive(pid) || (!pid && time() - st.mtime < 15);
-}
+};
 
 /* ---------------------------------------------------------------------
  * run directory
@@ -401,7 +402,7 @@ export function euid() {
 	const m = match(fs.readfile('/proc/self/status') ?? '', /\nUid:[ \t]+[0-9]+[ \t]+([0-9]+)/);
 
 	return m ? +m[1] : null;
-}
+};
 
 /*
  * The state directory chooses which image is downloaded and what hash it
@@ -424,7 +425,7 @@ export function run_dir_check(path, uid) {
 		return `${path} is writable by others`;
 
 	return null;
-}
+};
 
 /* ---------------------------------------------------------------------
  * gates
@@ -435,7 +436,7 @@ export function mem_available(text) {
 	const m = match(text ?? '', /MemAvailable:[ \t]+([0-9]+) kB/);
 
 	return m ? +m[1] * 1024 : null;
-}
+};
 
 /* room for a download of `size` bytes: both RAM and /tmp need twice that */
 export function space_check(size, mem, tmp) {
@@ -451,7 +452,7 @@ export function space_check(size, mem, tmp) {
 		return { ok: false, error: `not enough space in /tmp: ${mb(tmp)} free, ${mb(need)} needed` };
 
 	return { ok: true };
-}
+};
 
 /*
  * May a scheduled run install `latest` by itself? Only when the owner
@@ -474,4 +475,4 @@ export function auto_gate(settings, inst, latest_tag) {
 		return { ok: false, reason: c == 0 ? 'already up to date' : 'the installed release is newer' };
 
 	return { ok: true, reason: `${inst.release} -> ${latest_tag}` };
-}
+};

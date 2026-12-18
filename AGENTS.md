@@ -27,10 +27,40 @@ OpenWrt logo CC BY-SA 4.0).
 
 **Repository state.** Vendored from upstream
 `431b5fb221510fa05daa0a596d8ab01131f27b07` on 2026-12-10: 257 tracked files,
-all LF, nothing trimmed or changed yet. All 54 LuCI JS files parse cleanly
-under `node -e "new Function(fs.readFileSync(f,'utf8'))"` — that is the
-syntax check to rerun after every edit. The 6 files under `tests/` that fail
-it are ES-module harnesses with shebangs, not views; ignore them.
+all LF. All LuCI JS files parse cleanly under
+`node -e "new Function(fs.readFileSync(f,'utf8'))"` — that is the syntax check
+to rerun after every edit. The 6 files under `tests/` that fail it are
+ES-module harnesses with shebangs, not views; ignore them.
+
+**Generic strip (2026-12-18).** User asked to strip the bundle down to a clean
+generic OpenWrt theme. Done, verified (JS parses, JSON valid, no dangling
+`require`/menu/acl refs):
+- **Setup flow removed:** `view/cortex/setup.js`, `rpcd cortex-setup.uc`,
+  `uci-defaults/82_luci-cortex-setup`, the `luci-app-cortex-setup` acl block,
+  `admin/setup` menu node, the theme's `setupGate`/update popup in
+  `menu-cortex.js`, the `u-wizard` frame branches in `header.ut` and the dead
+  wizard CSS in the theme's `cascade.css` and the app's `set.css`.
+- **De-branded to OpenWrt:** `brand-logo.svg` is now the OpenWrt wordmark
+  (copied from `openwrt-logo.svg`); `logo.svg` glyph/mark is a neutral
+  OpenWrt-navy mark; new `favicon.svg` replaces the Nokia `favicon.ico`
+  (`header.ut` now serves it); `router.webp` and the app's `router-sm.webp`
+  G-2425G photos are gone (login hero and dashboard use the generic glyph).
+  `.u-brand` tile is OpenWrt navy `#072342`, `--u-logo-c` is OpenWrt blue.
+- **Pages removed (menu + view + acl):** VPN, CyberSecure, Phone (+ Web Phone),
+  Updates, and the AirView rail icon. `luci-app-cortex-vpn.json` acl is gone;
+  its `luci.wireguard` grants moved into the main acl (Overview still creates
+  WireGuard servers). `cortex/sipua.js` deleted (orphaned).
+- **Kept (core views):** dashboard, topology, devices, clients, ports,
+  insights, events, and Settings Overview/WiFi/Networks/Internet/Policy
+  Engine/Management. The shared modules behind the removed pages
+  (`voice.js`, `update.js`, `wg.js`, `slot.js`) stay — dashboard/management/
+  overview still use them, so their call/update/WireGuard widgets remain
+  (only the dedicated pages and their menu links are gone). Dead links into
+  the removed pages were neutralised (devices/dashboard/management/dashw).
+- **Fixed a latent crash:** `set/overview.js` required the deleted
+  `cortex.tailscale`; the require and its `isDev` use are gone.
+- `PKG_RELEASE`: theme 3→4, app 17→18. `cortex-update` package untouched
+  (dashboard/management still read `cortex.update`).
 
 ## 2. Decisions — locked 2026-12-10
 
@@ -303,11 +333,42 @@ under `/mnt/d` works but is slow.
   kernel headers weren't built. Fix: removed the `KernelPackage` definition
   and the `kernel.mk` include, and made `Build/Compile` a no-op. The kmod is
   optional and not shipped; the client falls back to userspace without it.
-- **All 8 packages built.** The complete set is in
-  `bin/packages/x86_64/cortex/`: `luci-theme-cortex`, `luci-app-cortex`,
-  `cortex-common`, `cortex-speedtest`, `cortex-latency`, `cortex-clientid`,
-  `cortex-update`, `cortex-report`. All are `all`-arch ipks. The build system
-  is fully confirmed on WSL2/Debian 13.
+- **All 8 packages built** (against 24.10): complete set in
+  `bin/packages/x86_64/cortex/`. All `all`-arch. Build host confirmed.
+- **24.10 packages are the wrong format for the router.** The production
+  router runs 25.12.6 (`apk`, v2/v3 packages); 24.10 produces opkg/ipk, which
+  `apk add` rejects with "v2 package format error". Builds must target 25.12
+  (stable) + snapshot. CI workflow still pins 24.10 — must be re-pinned.
+- **25.12 build blocker — FIXED:** `tools/elfutils` (host build) fails under
+  Debian 13's GCC 14.2 with gnulib `#if with no expression`. Fix that WORKS:
+  `CC=gcc-13 CXX=g++-13 make toolchain/install` (gcc-13 from trixie). Full 25.12
+  toolchain built, EXIT 0. No Docker fallback needed.
+- **Snapshot build blocker:** `sane-backends` group-id collides with
+  `hardware-support` (upstream kconfig quirk). Fix: refresh packages feed or
+  drop the offending dir.
+- **25.12 output is `.apk`** (via `apk mkpkg`), not `.ipk`. The `.ipk` in
+  `bin/packages/x86_64/cortex/` are stale 24.10 leftovers — clean `bin/` before
+  release or they'll ship the wrong format.
+- **25.12 `lucihttp` build was transient** — it failed once, then built clean on
+  retry. Theme built with `-i` for the VM test (VM already has luci-base).
+- **VM install loop VERIFIED end-to-end (2026-12-18):** all 8 `.apk` install on
+  the 25.12.6 VM via `apk add --allow-untrusted`; rpcd ucode objects + theme
+  assets present; `cascade.css` serves HTTP 200. `scp` to the VM needs `-O`
+  (dropbear has no sftp-server). Install order matters: theme before app.
+- View the VM LuCI in a browser at `http://localhost:8080` (WSL forwards it);
+  log in as root (no password).
+- **Test VMs RUNNING (verified 2026-12-18):** QEMU/KVM in WSL2. Two VMs:
+  - **25.12.6** (`vm-work/2512/ow2512.img`): SSH host 2222, HTTP 8080. Exact
+    twin of production: kernel 6.12.112, apk-tools 3.0.5, LuCI present.
+  - **snapshot** (`vm-work/snap/owsnap.img`): SSH host 2223, HTTP 8081.
+    SNAPSHOT r39479, apk-tools 3.0.10. LuCI NOT bundled (install if needed).
+  - Both: lan DHCP → the VM (SLIRP), no root password is set, SSH key auth via
+    `a local key` (copied from Windows). Default image lan is static
+    192.168.1.1 — I injected a DHCP lan config into p2 offline so hostfwd works.
+  - Launch: `launch-vm.sh <gz> <workdir> <sshport> <httpport> <name>`.
+  - Next: build cortex pkgs against 25.12 (apk format) and install on the VM.
+    Blocker: 25.12 `tools/elfutils` host build fails under GCC 14.2; try gcc-13,
+    fallback bookworm Docker.
 
 ## 10. Known risks
 

@@ -36,7 +36,7 @@ export function paths(dev) {
 	const base = dev ? `${DIR}/isp-${dev}` : `${DIR}/isp`;
 
 	return { out: `${base}.json`, run: `${base}.running`, attempt: `${base}.attempt` };
-}
+};
 
 /* the answers and attempt files that go when the lookup is turned off */
 export const CLEAN = /^isp(-.*)?\.(json|attempt)$/;
@@ -60,7 +60,7 @@ export function asn_words(path) {
 	}
 
 	return out;
-}
+};
 
 const isupper = (x) => x == uc(x) && x != lc(x);
 
@@ -97,4 +97,4 @@ export function short_name(org, words) {
 		return w[0];
 
 	return join(' ', map(w, (x) => isupper(x) && length(x) > 2 ? substr(x, 0, 1) + lc(substr(x, 1)) : x));
-}
+};

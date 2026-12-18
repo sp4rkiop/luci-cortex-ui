@@ -87,7 +87,8 @@ const methods = {
 			if (!enabled())
 				return { enabled: false, asn: null, name: null, country: null, time: null, error: null, pending: false };
 
-			const { c, pending } = lookup(isp.paths(), uplink_key());
+			const res = lookup(isp.paths(), uplink_key());
+			const c = res.c, pending = res.pending;
 
 			return { enabled: true, asn: c?.asn ?? null, name: c?.name ?? null, country: c?.country ?? null,
 				time: c?.time ?? null, error: c?.error ?? null, pending };
@@ -124,7 +125,8 @@ const methods = {
 					continue;
 				seen[dev] = true;
 
-				const { c, pending } = lookup(isp.paths(dev), `${dev}/${v4 || v6}`, ` '${dev}' ${v4 ? 4 : 6}`);
+				const res = lookup(isp.paths(dev), `${dev}/${v4 || v6}`, ` '${dev}' ${v4 ? 4 : 6}`);
+				const c = res.c, pending = res.pending;
 
 				out[i.interface] = { asn: c?.asn ?? null, name: c?.name ?? null, error: c?.error ?? null, pending };
 			}
