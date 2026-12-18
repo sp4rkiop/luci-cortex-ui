@@ -274,6 +274,17 @@ users lose nothing. Easy to reverse.
       `NO_DEPS=1`. Installing r22 with `apk add --upgrade` on the 25.12.6 VM also
       upgraded its luci-base/ucode feed packages to 26.345.78775 / ucode
       2026.07.09, so that VM is no longer the exact 25.12.6 package twin.
+21. **Router health widget (commit `b9bd278`, app r24).** `cortex.health router`
+    returns CPU % (delta of `/proc/stat` between calls), `load1`,
+    memory (`/proc/meminfo` MemTotal/MemAvailable, bytes), storage from
+    `fs.statvfs` (`/` flash, `/tmp` RAM disk), conntrack count/max and
+    30-sample CPU/memory histories (one sample per GAP=2 s, module state in
+    rpcd). The widget key `health` is last in `DEFAULT` (`u-w-half`), polled
+    every 5 s by the dashboard; ACL grants `cortex.health router`. Verified on
+    the 25.12.6 VM with the built r24 `.apk`: live values and sparklines
+    render, drawer lists Router health, no new console errors (only the
+    pre-existing `cgi-exec` 404). Gotcha: ucode integer `/` truncates, so
+    percentage math multiplies by `100.0` before `int(... + 0.5)`.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
