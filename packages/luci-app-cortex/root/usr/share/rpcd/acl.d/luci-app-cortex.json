@@ -17,7 +17,7 @@
 				"uci": [ "get", "changes" ],
 				"cortex.clientid": [ "list", "history", "get_settings" ],
 				"cortex.brand": [ "logo" ],
-				"cortex.health": [ "status" ],
+				"cortex.health": [ "status", "router" ],
 				"cortex.wan": [ "certs" ],
 				"luci.ddns": [ "get_services_status", "get_ddns_state", "get_env" ],
 				"luci.upnp": [ "get_status" ]

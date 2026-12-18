@@ -37,6 +37,8 @@
 
 /* the hourly latency per WAN to the health target (/usr/libexec/cortex-health) */
 const callHealth = rpc.declare({ object: 'cortex.health', method: 'status', expect: { '': {} } });
+/* the Router health widget's CPU, memory, storage and connection stats */
+const callRouter = rpc.declare({ object: 'cortex.health', method: 'router', expect: { '': {} } });
 /* SSL certificates of the Dynamic DNS names (Settings › Internet) */
 const callCerts = rpc.declare({ object: 'cortex.wan', method: 'certs', expect: { certs: [] } });
 /* STREAM: cortex-live's period until its first sample names it (older routers do not) */
@@ -86,7 +88,7 @@ return view.extend({
 			cfgs.then((h) => h.indexOf('sqm') >= 0 || null),
 			data.isp(null), L.resolveDefault(data.deviceIcons(), false),
 			cfgs.then((h) => h.indexOf('ddns') >= 0 ? L.resolveDefault(callCerts(), []) : []),
-			data.loadCss('dash') ]);
+			data.loadCss('dash'), L.resolveDefault(callRouter(), null) ]);
 	},
 
 	/* DDNS names with an issued SSL certificate (Settings › Internet ›
@@ -108,9 +110,10 @@ return view.extend({
 			E('a', { 'class': 'u-ssl', 'href': L.url('admin/settings/internet'), 'data-tip': names.join(', ') }, [ cui.icon('lock') ]), t ]);
 	},
 
-	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs ]) {
+	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs, router ]) {
 		this.certs = certs || [];
 		this.snap = snap;
+		this.router = router;
 		this.isp = isp;
 		this.devIcons = devIcons;
 		this.haveSqm = sqm != null;
@@ -223,6 +226,13 @@ return view.extend({
 		/* data.poll: these were all fetched just now (load(), above) */
 		data.poll(() => this.history(), 60);
 		data.poll(() => this.loadApps().then(() => dashw.draw(this)), 120);
+		/* Router health: its own samples for the CPU and memory sparklines */
+		data.poll(() => L.resolveDefault(callRouter(), null).then((r) => {
+			if (r) {
+				this.router = r;
+				dashw.draw(this);
+			}
+		}), 5);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
 			this.latSt = l || this.latSt;
