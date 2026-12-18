@@ -1,11 +1,13 @@
 #!/bin/sh
 # Cortex theme + app installer and restore script (OpenWrt 25.12+ / apk).
 #
-#   sh cortex.sh install [--offline]
+#   sh cortex.sh install [--offline] [--extras]
 #   sh cortex.sh uninstall [--purge]
 #
 # install adds the .apk files shipped next to this script (and deps/*.apk
-# when present). uninstall removes the Cortex packages and the changes their
+# when present). --extras also installs the OpenWrt packages that fill
+# Insights and the throughput history when the router's feeds have them.
+# uninstall removes the Cortex packages and the changes their
 # packages and uci-defaults made, returning LuCI to the stock Bootstrap theme.
 
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -23,10 +25,12 @@ need_root() {
 
 cmd_install() {
 	offline=0
+	extras=0
 	for a in "$@"; do
 		case "$a" in
 			--offline) offline=1 ;;
-			-h|--help) echo "usage: sh cortex.sh install [--offline]"; exit 0 ;;
+			--extras) extras=1 ;;
+			-h|--help) echo "usage: sh cortex.sh install [--offline] [--extras]"; exit 0 ;;
 			*) fail "unknown install option: $a" ;;
 		esac
 	done
@@ -53,6 +57,20 @@ cmd_install() {
 		apk add --allow-untrusted --no-network "$@" || fail "apk add failed"
 	else
 		apk add --allow-untrusted "$@" || fail "apk add failed"
+
+		# Optional OpenWrt packages, not shipped as Cortex apks. They are
+		# best-effort: when the router's feeds lack them, Cortex still
+		# installs and the panels that need them stay empty.
+		if [ "$extras" = 1 ]; then
+			for p in luci-app-nlbwmon luci-app-statistics; do
+				if apk add --simulate "$p" >/dev/null 2>&1; then
+					apk add --allow-untrusted "$p" ||
+						echo "cortex: optional $p failed to install" >&2
+				else
+					echo "cortex: optional $p is unavailable from the configured feeds" >&2
+				fi
+			done
+		fi
 	fi
 
 	rm -f /tmp/luci-indexcache* 2>/dev/null

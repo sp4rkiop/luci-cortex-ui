@@ -49,7 +49,8 @@ generic OpenWrt theme. Done, verified (JS parses, JSON valid, no dangling
   sits seamlessly in both light and dark headers (r9; r8's white tile was
   reverted); `--u-logo-c` is OpenWrt blue.
 - **Pages removed (menu + view + acl):** VPN, CyberSecure, Phone (+ Web Phone),
-  Updates, and the AirView rail icon. `luci-app-cortex-vpn.json` acl is gone;
+  Updates, and the AirView rail icon (the rail slot was restored in theme r11
+  as an alias to stock channel analysis). `luci-app-cortex-vpn.json` acl is gone;
   its `luci.wireguard` grants moved into the main acl (Overview still creates
   WireGuard servers). `cortex/sipua.js` deleted (orphaned).
 - **Kept (core views):** dashboard, topology, devices, clients, ports,
@@ -304,10 +305,13 @@ users lose nothing. Easy to reverse.
     returns storage for `/` and `/tmp`, and the card draws full values.
 
 22. **Installer/restore script — `scripts/cortex.sh` (2026-12-19).**
-    `sh cortex.sh install [--offline]` checks root + `apk`, finds exactly one
+    `sh cortex.sh install [--offline] [--extras]` checks root + `apk`, finds exactly one
     `*.apk` for each of the 7 packages next to the script (optional
     `deps/*.apk`), runs `apk add --allow-untrusted` (`--no-network` for
-    `--offline`), clears LuCI caches and reloads rpcd. `sh cortex.sh uninstall
+    `--offline`), clears LuCI caches and reloads rpcd. `--extras` (online
+    only) best-effort installs `luci-app-nlbwmon` and
+    `luci-app-statistics` from the router's feeds; a feed without them is
+    reported and skipped, not fatal. `sh cortex.sh uninstall
     [--purge]` runs `apk del` for installed Cortex packages, deletes Cortex
     configs/state/firewall sections/crontab lines/collectd markers/uhttpd
     `ucode_prefix`, resets `luci.main.mediaurlbase` to `/luci-static/bootstrap`
@@ -343,6 +347,22 @@ users lose nothing. Easy to reverse.
     sparklines; IPv6 and channel labels were checked at
     1280/1000/641/640/390/360/320px (untruncated, no overlaps, no horizontal
     overflow), with only the pre-existing `cgi-exec` 404 in the console.
+
+24. **AirView rail slot and optional data packages (theme r11, 2026-12-19).**
+    `menu-cortex.js` restores upstream's tower slot between Ports and
+    Insights: icon `radio-tower`, label AirView, alias
+    `status/channel_analysis` then `settings/wifi`. Verified on
+    192.168.1.1 with theme r11: the rail shows AirView, it links to stock
+    Channel Analysis, and that page renders. `cortex.sh install --extras`
+    best-effort installs `luci-app-nlbwmon` and `luci-app-statistics` from
+    the router's feeds; nlbwmon works on 25.12.6 (Top Apps and Insights
+    tables populate), but the release feeds lack the collectd packages, so
+    `apk add --simulate luci-app-statistics` fails (rc=9) and the
+    Activity/throughput history charts stay empty until a feed provides
+    them. Upstream's G-2425G firmware bakes nlbwmon, luci-app-nlbwmon,
+    luci-app-statistics, collectd and rrdtool into the image, which is why
+    its graphs populate there; the universal port depends on the router's
+    feeds instead.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 

@@ -12,15 +12,16 @@
  */
 
 /* [ menu node under admin, icon, label, group ]. The 10.6 classic rail
-   order: Dashboard, Topology, Devices, Client Devices, Ports, Insights,
-   Admins, then Settings and Logs below the divider. Admins opens the
-   router's real counterpart (see RAIL_ALIAS). */
+   order: Dashboard, Topology, Devices, Client Devices, Ports, AirView,
+   Insights, Admins, then Settings and Logs below the divider. AirView and
+   Admins open the router's real counterparts (see RAIL_ALIAS). */
 const RAIL = [
 	[ 'dashboard', 'gauge', _('Dashboard'), 0 ],
 	[ 'topology', 'waypoints', _('Topology'), 0 ],
 	[ 'devices', 'router', _('Devices'), 0 ],
 	[ 'clients', 'monitor-smartphone', _('Client Devices'), 0 ],
 	[ 'ports', 'ethernet-port', _('Ports'), 0 ],
+	[ 'airview', 'radio-tower', _('AirView'), 0 ],
 	[ 'insights', 'chart-column', _('Insights'), 0 ],
 	[ 'admins', 'users-round', _('Admins'), 0 ],
 	[ 'settings', 'settings', _('Settings'), 1 ],
@@ -28,8 +29,10 @@ const RAIL = [
 ];
 
 /* Rail slots without a Cortex view of their own: the first installed page
-   wins. Admins is the local administrator account. */
+   wins. AirView is the radio spectrum view (LuCI's channel analysis, else
+   the WiFi settings); Admins is the local administrator account. */
 const RAIL_ALIAS = {
+	airview: [ 'status/channel_analysis', 'settings/wifi' ],
 	admins: [ 'settings/management#password', 'system/admin' ]
 };
 

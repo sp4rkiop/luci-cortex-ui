@@ -40,6 +40,21 @@ package's `NOTICE`.
 | `cortex-clientid` | client identification: names, vendors, device types |
 | `cortex-chanai` | Channel AI: automatic Wi-Fi channel optimisation |
 
+## Optional data packages
+
+The theme and app work without these OpenWrt packages, but they fill some
+panels:
+
+| Package | What it fills |
+|---|---|
+| `luci-app-nlbwmon` | Insights, Top Apps, Data Usage |
+| `luci-app-statistics` (collectd + RRD) | throughput history charts |
+
+`sh cortex.sh install --extras` tries both from the router's configured feeds
+when they are available. Some release feeds do not carry the collectd packages
+yet (25.12.6 aarch64 at the time of writing), so `luci-app-statistics` may be
+skipped until a feed provides them.
+
 ## Licence
 
 `luci-theme-cortex` and `luci-app-cortex` are Apache-2.0. The `cortex-*`
