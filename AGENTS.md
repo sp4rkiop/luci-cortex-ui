@@ -45,9 +45,9 @@ generic OpenWrt theme. Done, verified (JS parses, JSON valid, no dangling
   OpenWrt-navy mark; new `favicon.svg` replaces the Nokia `favicon.ico`
   (`header.ut` now serves it); `router.webp` and the app's `router-sm.webp`
   G-2425G photos are gone (login hero and dashboard use the generic glyph).
-  `.u-brand` tile is white with an inset hairline (was navy `#072342` until
-  theme r8; the glyph's navy lower arc vanished on navy in dark mode);
-  `--u-logo-c` is OpenWrt blue.
+  `.u-brand` tile uses the header background (`var(--u-header)`) so the glyph
+  sits seamlessly in both light and dark headers (r9; r8's white tile was
+  reverted); `--u-logo-c` is OpenWrt blue.
 - **Pages removed (menu + view + acl):** VPN, CyberSecure, Phone (+ Web Phone),
   Updates, and the AirView rail icon. `luci-app-cortex-vpn.json` acl is gone;
   its `luci.wireguard` grants moved into the main acl (Overview still creates
@@ -260,10 +260,9 @@ users lose nothing. Easy to reverse.
       `g2425g_ppe_default` or PPE copy. `management.js` lost the TR-069 section
       and `voice.status()`; `voice.js` and `hw.js` remained at r22 and were
       deleted in the 2026-12-18 hardware strip (commit `e523802`).
-    - Header wordmark (`.u-logo`) is gone; `.u-brand` tile now shows the selfhst
-      `openwrt.svg` icon (`logo.svg#glyph`, #00ace2/#002843) on a white tile
-      with an inset hairline (commit `d8f26dd`, theme r8, so the two-tone glyph
-      reads in both themes), and `favicon.svg`
+    - Header wordmark (`.u-logo`) is gone; `.u-brand` tile shows the selfhst
+      `openwrt.svg` icon (`logo.svg#glyph`, #00ace2/#002843) on the header
+      background (`var(--u-header)`, theme r9), and `favicon.svg`
       is the same icon. `brand-logo.svg` stays the OpenWrt full logo (CC BY-SA
       4.0) used by login; `NOTICE` updated with selfhst CC BY 4.0 attribution.
       Header cache key already includes `logo.svg`; favicon URL is versioned.

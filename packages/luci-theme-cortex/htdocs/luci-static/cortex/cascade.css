@@ -349,10 +349,7 @@ form.inline { display: inline; margin-bottom: 0; }
 	flex: none;
 	width: 50px;
 	height: 50px;
-	/* the glyph is two-tone (cyan arcs on a navy arc), designed for a light
-	   tile; a navy tile hid the lower arc in dark mode */
-	background: #fff;
-	box-shadow: inset 0 0 0 1px rgba(var(--u-ink), .12);
+	background: var(--u-header);	/* same as the header behind the app label */
 	color: #fff;
 }
 
