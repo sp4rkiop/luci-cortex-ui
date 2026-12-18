@@ -320,6 +320,13 @@ users lose nothing. Easy to reverse.
     removed all Cortex files/objects/processes; package list and config diff
     matched baseline except firewall comment/quoting canonicalization from UCI
     commit). On installs the uninstall `apk del` drops auto-pulled feed deps.
+    Runtime state not owned by apk (`/etc/cortex-clientid`, `/var/run/cortex-*`,
+    `/var/lock/procd_cortex-*.lock`, `/tmp/.uci/cortex*`) is removed too
+    (verified on the VM 2026-12-19). The restored test router header matches
+    its pre-install baseline (`Status`, `System`, `Network`, `Log out`, no
+    `Services`); `Services` only renders when a package registers an
+    `admin/services/*` child, and `Refreshing` is stock LuCI's `poll-start`
+    indicator in `luci.js` (also present in the baseline).
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 

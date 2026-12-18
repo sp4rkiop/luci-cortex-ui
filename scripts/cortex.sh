@@ -85,8 +85,11 @@ cmd_uninstall() {
 
 	rm -f /etc/rc.d/*cortex* 2>/dev/null
 	rm -f /etc/config/cortex /etc/config/cortex-chanai /etc/config/cortex-latency /etc/config/cortex-speedtest
-	rm -rf /etc/cortex
+	rm -rf /etc/cortex /etc/cortex-clientid
 	rm -rf /tmp/cortex /tmp/cortex-clientid /tmp/cortex-latency /tmp/cortex-speedtest
+	rm -rf /var/run/cortex-* 2>/dev/null
+	rm -f /var/lock/procd_cortex-*.lock 2>/dev/null
+	rm -f /tmp/.uci/cortex* 2>/dev/null
 	rm -f /tmp/luci-cortex-* 2>/dev/null
 
 	# firewall sections added by 83_luci-cortex-dns
