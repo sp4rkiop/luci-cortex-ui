@@ -17,7 +17,7 @@
 			{% else %}
 			<svg class="u-login-mark" viewBox="0 0 512 512" aria-hidden="true"><use href="{{ media }}/logo.svg#glyph"/></svg>
 			{% endif %}
-			<p class="u-login-ver">{{ version.distname }} {{ version.distversion }} ({{ version.distrevision }})</p>
+			<p class="u-login-ver">v{{ version.distversion }}</p>
 		</div>
 
 		<form method="post" class="u-login-form">

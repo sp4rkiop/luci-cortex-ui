@@ -267,11 +267,15 @@ users lose nothing. Easy to reverse.
       4.0) used by login; `NOTICE` updated with selfhst CC BY 4.0 attribution.
       Header cache key already includes `logo.svg`; favicon URL is versioned.
     - Login (`sysauth.ut` + `login.css`) is a centered single column: full
-      OpenWrt logo, version line (`version.distname distversion (distrevision)`),
-      rounded card with Username/Password placeholders and eye toggle (inline
-      script toggles `#luci_password` type), full-width Sign In. Old split pane,
-      hero, hostname and footer logo classes are gone. Verified visually dark
-      mode; light tokens keep the same layout.
+      OpenWrt logo with `v{version.distversion}` right-aligned beneath the
+      logo's right edge, rounded card with Username/Password placeholders and
+      eye toggle (inline script toggles `#luci_password` type), full-width
+      Sign In. Desktop (min-width 900px) uses the larger scale (360px box,
+      56px logo, 60px fields, 46px button); mobile (max-width 480px) top-aligns
+      the box so on-screen keyboards do not hide the form/button (theme r10).
+      Old split pane, hero, hostname and footer logo classes are gone. Verified
+      visually in dark desktop/mobile and at a 430px keyboard-height viewport;
+      light tokens keep the same layout.
     - Build note: `make package/luci-app-cortex/compile` drags in
       `package/kernel/linux` via kmod-wireguard; with deps already built use
       `NO_DEPS=1`. Installing r22 with `apk add --upgrade` on the 25.12.6 VM also

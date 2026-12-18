@@ -35,7 +35,7 @@ span.u-login-logo {
 	object-fit: contain;
 }
 .u-login-head .u-login-mark { display: block; width: 46px; height: 46px; margin: 0 auto; object-fit: contain; }
-.u-login-ver { margin: 12px 0 0; color: #7d848d; font-size: 12px; line-height: 16px; font-weight: 400; }
+.u-login-ver { margin: 12px 0 0; color: #7d848d; font-size: 12px; line-height: 16px; font-weight: 400; text-align: right; }
 [data-darkmode="true"] .u-login-ver { color: #8b9098; }
 
 .u-login-form { display: flex; flex-direction: column; width: 100%; }
@@ -124,7 +124,20 @@ body.cx-blank .u-login-form .u-login-btn {
 }
 body.cx-blank .u-login-form .u-login-btn:hover { background: #215da9; }
 
+@media (min-width: 900px) {
+	.u-login-box { max-width: 360px; }
+	.u-login-head { margin-bottom: 52px; }
+	.u-login-head .u-login-logo { height: 56px; max-width: 260px; }
+	.u-login-head .u-login-mark { width: 56px; height: 56px; }
+	.u-login-ver { margin-top: 14px; font-size: 13px; line-height: 18px; }
+	.u-login-field { min-height: 60px; padding: 0 18px; }
+	body.cx-blank .u-login-field input { height: 60px; font-size: 16px; }
+	.u-login-eye { width: 32px; height: 32px; }
+	.u-login-eye .cx-icon { width: 20px; height: 20px; }
+	body.cx-blank .u-login-form .u-login-btn { height: 46px; margin-top: 38px; font-size: 14px; }
+}
+
 @media (max-width: 480px) {
-	.u-login { padding: 24px 20px 8vh; }
+	.u-login { align-items: flex-start; padding: 24px 20px 8vh; }
 	.u-login-head { margin-bottom: 36px; }
 }
