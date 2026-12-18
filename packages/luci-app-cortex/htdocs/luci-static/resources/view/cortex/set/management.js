@@ -7,18 +7,15 @@
 'require cortex.data as data';
 'require cortex.set as set';
 'require cortex.slot as slot';
-'require cortex.update as upd';
 'require cortex.brand as brand';
 'require cortex.voice as voice';
-'require cortex.report as report';
 
 /*
  * Settings > Management (11.1 layout): memory, one staged form (name, time
  * zone, country, language, NTP, SSH), backups, Advanced, TR-069 (the
  * provider's management server: what the router takes from it and the
  * record of what it pushed, cortex/voice.js) and Controls (slots, setup
- * wizard, a redacted issue report (cortex/report.js), restart). Firmware
- * updates: Settings › Updates.
+ * wizard, restart).
  * Old System links (#password, #backups, ...) land on their section.
  * Licensed to the public under the Apache License 2.0.
  */
@@ -29,14 +26,12 @@ const callIspSet = rpc.declare({ object: 'cortex.isp', method: 'set_settings', p
 
 return view.extend({
 	load() {
-		return Promise.all([ set.useStyles(), set.loadOpt([ 'system', 'luci', 'dropbear' ]), set.timezones(), slot.status(), data.deviceIcons(), upd.status(),
-			null, set.countries(), null, data.info(), data.board(), voice.status(),
-			data.isp({}), report.available() ]);
+		return Promise.all([ set.useStyles(), set.loadOpt([ 'system', 'luci', 'dropbear' ]), set.timezones(), slot.status(), data.deviceIcons(),
+			null, set.countries(), null, data.info(), data.board(), voice.status(), data.isp({}) ]);
 	},
 
-	render([ , , zones, st, devIcons, us, , cl, , info, board, vs, isp, canReport ]) {
+	render([ , , zones, st, devIcons, , cl, , info, board, vs, isp ]) {
 		this.zones = zones || {};
-		this.canReport = canReport;
 		this.devIcons = devIcons;
 		this.ispOn = isp?.enabled !== false;
 		this.slot = st;
@@ -304,7 +299,7 @@ return view.extend({
 		];
 	},
 
-	/* firmware slots, support and a restart with a confirmation */
+	/* firmware slots and a restart with a confirmation */
 	controls() {
 		const reboot = (ev) => {
 			const opener = ev.currentTarget;
@@ -330,8 +325,6 @@ return view.extend({
 
 		return [
 			this.slot ? set.box(_('Firmware slots'), 'hard-drive', slot.card(this.slot, (s) => { this.slot = s; this.draw(); })) : '',
-			this.canReport ? this.row(_('Support'), E('div', { 'class': 'u-bk-col' }, [ report.button(),
-				E('p', { 'class': 'u-fhelp' }, [ _('Makes a report of the router\'s status and logs with private details hidden, and opens a GitHub issue for it.') ]) ])) : '',
 			this.row(_('Restart'), E('button', { 'type': 'button', 'class': 'btn u-danger', 'click': reboot }, [ data.icon('power'), ' ', _('Restart') ]))
 		];
 	},

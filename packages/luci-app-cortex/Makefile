@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=luci-app-cortex
 LUCI_NAME:=luci-app-cortex
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=20
+PKG_RELEASE:=21
 
 LUCI_TITLE:=Cortex network views
 LUCI_DESCRIPTION:=Dashboard, devices, client list with actions, ports, \
@@ -21,7 +21,7 @@ LUCI_DESCRIPTION:=Dashboard, devices, client list with actions, ports, \
 # cortex.latency and cortex.clientid, so those services ship with the app
 # rather than as options.
 LUCI_DEPENDS:=+luci-base +luci-theme-cortex +luci-proto-wireguard +luci-lib-uqr \
-	+cortex-common +cortex-speedtest +cortex-latency +cortex-clientid
+	+cortex-common +cortex-speedtest +cortex-latency +cortex-clientid +cortex-chanai
 LUCI_PKGARCH:=all
 # csstidy is off (see luci-theme-cortex); comments and insignificant
 # whitespace are stripped instead.

@@ -13,7 +13,7 @@
 'require cortex.dashw as dashw';
 'require cortex.hw as hw';
 
-'require cortex.update as upd';
+'require cortex.chanai as chanai';
 'require cortex.voice as voice';
 'require cortex.radio as radio';
 'require cortex.nlbw as nlbw';
@@ -86,7 +86,7 @@ return view.extend({
 			nlbw.periods(),
 			/* one load of the optional configs (one uci changes request, not three) */
 			cfgs.then((h) => h.indexOf('nlbwmon') >= 0 ? uci.get_first('nlbwmon', 'nlbwmon', 'database_interval') : null),
-			upd.rawStatus().catch(() => ({ error: _('The update service did not answer.') })), latency.status(),
+			chanai.status(), latency.status(),
 			nlbw.names(),
 			cfgs.then((h) => h.indexOf('sqm') >= 0 || null),
 			data.isp(null), L.resolveDefault(data.deviceIcons(), false),
@@ -128,14 +128,14 @@ return view.extend({
 			E('a', { 'class': 'u-ssl', 'href': L.url('admin/settings/internet'), 'data-tip': names.join(', ') }, [ cui.icon('lock') ]), t ]);
 	},
 
-	render([ , snap, st, periods, interval, upd, lat, protos, sqm, isp, devIcons, certs ]) {
+	render([ , snap, st, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs ]) {
 		this.certs = certs || [];
 		this.snap = snap;
 		this.isp = isp;
 		this.devIcons = devIcons;
 		this.haveSqm = sqm != null;
 		this.snapAt = Date.now();
-		this.upd = upd;
+		this.chanai = chanai;
 		this.latSt = lat;
 		this.monthly = /^\d+$/.test(String(interval || '')) && +interval > 0;
 		this.periodStart = dashw.period(periods, interval);
@@ -238,9 +238,10 @@ return view.extend({
 		this.loadCalls();
 		this.startLive();
 
-		data.poll(() => Promise.all([ data.load(true) ]).then(([ s ]) => {
+		data.poll(() => Promise.all([ data.load(true), this.chanai && dashw.layout().includes('channels') ? chanai.status().then((r) => r ?? this.chanai) : this.chanai ]).then(([ s, c ]) => {
 			this.snap = s;
 			this.snapAt = Date.now();
+			this.chanai = c;
 			const dev = uplinkDev(s);
 			if (dev?.name != this.dev?.name) { this.dev = dev; this.samples = []; }
 			if (this.updateSources())
@@ -251,8 +252,7 @@ return view.extend({
 		data.poll(() => this.history(), 60);
 		data.poll(() => this.loadApps().then(() => dashw.draw(this)), 120);
 		data.poll(() => this.loadCalls(), 60);
-		data.poll(() => Promise.all([ L.resolveDefault(upd.rawStatus(), this.upd), latency.status(), data.isp(this.isp) ]).then(([ u, l, isp ]) => {
-			this.upd = u;
+		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
 			this.latSt = l || this.latSt;
 			this.uptime();
@@ -778,23 +778,14 @@ return view.extend({
 		const ip4 = (ui?.['ipv4-address'] || [])[0]?.address;
 		const ip6 = this.uplinkIp6(s, ui);
 		const since = this.periodStart ? new Date(this.periodStart).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null;
-		const u = this.upd;
-		/* Cortex (this firmware's release) and the OpenWrt it is built on */
-		const fwNew = u?.compare == 'upgrade' || (u?.available && u?.compare == 'unknown' && u?.latest?.tag);
-		const fwState = fwNew ? _('Update Available') :
-			{ current: _('Up to date'), newer: _('Newer than the latest release'), unknown: _('Development build') }[u?.compare] ||
-			/* checked, and GitHub has no release to offer: nothing newer to install */
-			(!u?.latest && u?.last_check ? _('Up to date') : u?.error ? _('Could not check') : _('Not checked yet'));
-		const fwTip = u?.latest?.tag ? _('Latest release: %s').format(u.latest.tag) :
-			!u?.latest && u?.last_check ? _('No newer release is published.') : u?.error || null;
 		const rel = b.release || {};
 		const owRev = (/^r\d+(?:\+\d+)?/.exec(rel.revision || '') || [])[0];
 		const isp = this.isp?.enabled && this.isp.name ? this.isp : null;
 		const widths = (r) => {
 			const cur = String(radio.widthOf(r.htmode) || '');
 			const five = !/^2/.test(r.band);
-			/* no phy readout: 160 MHz is not offered and DFS counts as unusable */
-			const w160 = false, dfs = false;
+			const w160 = chanai.w160Ok(chanai.radio(this.chanai, r.name));
+			const dfs = chanai.dfsOk(chanai.radio(this.chanai, r.name));
 
 			return E('div', { 'class': 'u-wspeed' }, [ E('span', { 'class': 'u-wspeed-b' }, [ r.band.replace(/\s*GHz/, ' GHz') ]),
 				...(five ? [ '20', '40', '80', '160' ] : [ '20', '40' ]).map((w) => E('span', {
@@ -818,8 +809,6 @@ return view.extend({
 				E('div', {}, cui.kv([
 					[ _('Gateway IP'), (s.lan?.['ipv4-address'] || [])[0]?.address || '-' ],
 					[ _('System Uptime'), this.uptimeEl ],
-					[ `Cortex ${u?.installed?.release || ''}`.trim(),
-						E('span', { 'class': `u-dfw${fwNew ? ' new' : ''}`, 'data-tip': fwTip }, [ fwState ]) ],
 					[ `${rel.distribution || 'OpenWrt'} ${rel.version || ''}`.trim(), E('span', { 'data-tip': rel.revision || null }, [ owRev || '-' ]) ]
 				])),
 				E('div', { 'class': 'u-dsep' }),

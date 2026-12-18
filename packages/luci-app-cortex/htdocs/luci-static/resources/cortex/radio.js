@@ -3,15 +3,15 @@
 'require uci';
 'require cortex.data as data';
 'require cortex.set as set';
-'require cortex.phy as phy';
+'require cortex.chanai as chanai';
 
 /*
  * The per-radio rows of a device's Settings tab (Devices › router ›
  * Settings › Radios), as UniFi lays them out per band: Channel Width
  * chips, Channel, Transmit Power (Auto / High / Medium / Low / Custom /
  * Disabled) and Minimum RSSI. The same limits as the WiFi radio editor:
- * widths from iwinfo, 160 MHz and DFS channels only with a phy
- * readout here, so neither is offered, which leaves no choice
+ * widths from iwinfo, 160 MHz and DFS channels only when Channel AI's phy
+ * readout says the radio can use them (cortex/chanai.js), so no choice
  * here can break the radio rules. Licensed to the public under the
  * Apache License 2.0.
  */
@@ -93,7 +93,7 @@ return baseclass.extend({
 	 * Adds one radio's rows to form f under a band heading; keys are
 	 * prefixed with the radio name. -> a save(values) function that stages
 	 * the changes (set.put leaves unchanged options alone).
-	 * ctx: { rinfo (getWirelessDevices), lists ({ freqs, powers }) }
+	 * ctx: { rinfo (getWirelessDevices), ai (chanai.status()), lists ({ freqs, powers }) }
 	 */
 	rows(f, d, ctx) {
 		const name = d['.name'];
@@ -101,13 +101,13 @@ return baseclass.extend({
 		const iw = ctx.rinfo?.[name]?.iwinfo || {};
 		const modes = iw.htmodes || [ 'HT20' ];
 		const fam = famOf(modes);
-		/* no phy readout: caps are unknown, so 160 MHz is not offered and DFS
-		   counts as unusable (the saved channel is still offered below) */
-		const caps = null, dfsOk = false;
+		const ai = chanai.radio(ctx.ai, name);
+		const caps = chanai.caps(ai, iw, d.band, !!ctx.ai);
+		const dfsOk = chanai.dfsOk(ai);
 		const fl = (ctx.lists?.freqs || []).filter((c) => c.channel && !c.restricted);
 		const powers = (ctx.lists?.powers || []).filter((p) => p.dbm != null);
 		const curW = widthOf(d.htmode);
-		const isDfs = (c) => d.band == '5g' && c.mhz >= 5250 && c.mhz <= 5730;
+		const isDfs = (c) => d.band == '5g' && chanai.isDfs(ai, c.channel, c.mhz);
 
 		/* widths: the radio's own family, 160 only when the phy check allows it */
 		const ws = widths(modes, d.htmode, caps?.w160.available);
