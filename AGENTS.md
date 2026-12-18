@@ -80,6 +80,25 @@ generic OpenWrt theme. Done, verified (JS parses, JSON valid, no dangling
   `status`/`get_settings`, the daemon runs, and `admin/settings/wifi/chanai`
   serves HTTP 200 with `cortex/chanai.js` and `cortex/set/chanai.js` 200.
 
+**Hardware strip (2026-12-18, commit `e523802`; app r23, theme r7,
+clientid r8, latency r5, speedtest r6, chanai r4).**
+- Deleted `cortex/hw.js`, `cortex/voice.js`, `cortex/slot.js`,
+  `rpcd/ucode/cortex-hw.uc`, `libexec/cortex-upstream6`; removed their hooks
+  from dashboard/devices/topology/management/wifi/wanform/data/CSS and the
+  PON/fibre/voice uplink branches, phone-call UI, repo constants.
+- `cortex-chanai` dropped Asterisk call detection/`calls()`/`call_active` and
+  busy-on-call deferral; keep generic client-busy heuristics.
+- Comments, help text and package descriptions de-branded; functional
+  OUI/ASN/device-matching data and `static.ui.com` icons kept.
+- Verified on the 25.12.6 VM: all 6 rebuilt `.apk` install, removed files and
+  `cortex.hw`/`cortex.upstream6` objects gone, `cortex.chanai` status has no
+  `call`/`call_active`, and all 16 core views load in headless Edge with no
+  console exceptions or failed requests (insights 404 by design without
+  nlbw).
+- Build feed: commit first, then `git archive HEAD packages | tar -x -C
+  ~/cortex-feed`, `feeds update/install cortex`, `make defconfig`, then
+  `make package/<name>/compile NO_DEPS=1`.
+
 ## 2. Decisions — locked 2026-12-10
 
 | Question | Decision |
@@ -237,8 +256,8 @@ users lose nothing. Easy to reverse.
       editor args. Flow Offloading is now a plain fw4 radio form
       (`flow_offloading`, `flow_offloading_hw`), with no `cortex.hw`,
       `g2425g_ppe_default` or PPE copy. `management.js` lost the TR-069 section
-      and `voice.status()`; `voice.js` and `hw.js` remain because dashboard
-      still uses them (fibre widgets, `voice.calls`).
+      and `voice.status()`; `voice.js` and `hw.js` remained at r22 and were
+      deleted in the 2026-12-18 hardware strip (commit `e523802`).
     - Header wordmark (`.u-logo`) is gone; `.u-brand` tile now shows the selfhst
       `openwrt.svg` icon (`logo.svg#glyph`, #00ace2/#002843), and `favicon.svg`
       is the same icon. `brand-logo.svg` stays the OpenWrt full logo (CC BY-SA
@@ -256,10 +275,11 @@ users lose nothing. Easy to reverse.
       upgraded its luci-base/ucode feed packages to 26.345.78775 / ucode
       2026.07.09, so that VM is no longer the exact 25.12.6 package twin.
 
-## 5. Hardware vs generic split (app)
+## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all
-50 app JS files.
+50 app JS files. Everything in "Drop" below is now deleted or stripped; the
+remaining code depends only on the generic modules in "Keep".
 
 **Drop — G-2425G / EcoNet bound**
 
@@ -288,7 +308,7 @@ OpenWrt package.
       — done 2026-12-10, vendored at `431b5fb`, committed, LF enforced
 - [ ] 2. De-brand the theme (neutral logo/favicon, drop the three Nokia assets)
 - [ ] 3. Generic rail — stock LuCI categories when no Cortex view exists
-- [ ] 4. Cut the hardware layer (section 5)
+- [x] 4. Cut the hardware layer (section 5) — done 2026-12-18 (commit `e523802`), verified on the 25.12.6 VM
 - [x] 5. Cut the optional pages and their integrations — done 2026-12-10.
       Deleted `cortex/tailscale.js`, `cortex/awg.js`, `view/cortex/set/chanai.js`,
       `set/storage.js`, `set/tailscale-page.js`, `set/awg-page.js`; removed the
