@@ -381,7 +381,7 @@ export function transfer(kind, conns, dur, tick, payload) {
 		}
 	}
 
-	/* On the EN7528 (MIPS 1004Kc) a 100 Mbit/s download costs about one
+	/* On embedded MIPS routers a 100 Mbit/s download costs about one
 	 * core in this process, ~60% of it kernel time (TCP receive and copy)
 	 * and ~40% ucode; upload about a third of a core. */
 	/* keep two requests in flight per stream so the line never idles */

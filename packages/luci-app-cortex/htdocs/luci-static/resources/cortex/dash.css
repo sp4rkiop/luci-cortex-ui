@@ -1,5 +1,5 @@
 /*!
- * Cortex dashboard, UniFi Network 11.1 layout (view/cortex/dashboard.js,
+ * Cortex dashboard (view/cortex/dashboard.js,
  * cortex/dashw.js). Loaded by the dashboard only; shared pieces stay in
  * cortex/app.css. Licensed under the Apache License 2.0.
  */
@@ -11,8 +11,6 @@
 .u-dash .u-console { padding: 12px; }
 .u-dident { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .u-dident .u-glyph { width: 28px; height: 28px; stroke-width: 1; color: var(--u-t2); }
-/* the G-2425G's photo (body only) in place of the gateway glyph */
-.u-dident .u-dphoto { flex: none; width: 46px; height: 38px; margin: -5px 0; object-fit: contain; }
 .u-dident strong { overflow: hidden; color: var(--u-t1); font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
 .u-dash .u-console .u-chain { justify-content: space-between; margin: 6px 0 4px; }
 .u-dash .u-console .u-chain-l { flex: 1 1 auto; margin: 0 4px; border-top-color: var(--u-blue); }
@@ -35,7 +33,7 @@
 .u-live { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .u-dash .u-dspark { height: 56px; margin-top: 12px; overflow: hidden; }
 .u-dspark .u-line { stroke-width: 1; }
-/* filled like UniFi's: the series colour fading towards the bottom */
+/* filled: the series colour fading towards the bottom */
 .u-dspark .u-area { opacity: 1; }
 .u-spk-s0 { stop-color: var(--u-down); stop-opacity: .45; }
 .u-spk-s1 { stop-color: var(--u-down); stop-opacity: .06; }
@@ -211,15 +209,3 @@
 .u-sla-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--u-green); vertical-align: 1px; }
 .u-sla-dot.off { background: var(--u-red); }
 .u-sla + .u-sla { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--u-div); }
-
-/* Phone Calls widget: the newest calls, missed ones in red */
-.u-dcallsw .u-widget-h a { display: inline-flex; align-items: center; gap: 6px; }
-.u-dcallsw .u-widget-h .cx-icon { width: 16px; height: 16px; color: var(--u-t2); }
-.u-dcalls { display: flex; flex-direction: column; }
-.u-dcall { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid var(--u-n02); font-size: 12px; line-height: 16px; }
-.u-dcall:first-child { border-top: 0; }
-.u-dcall > .cx-icon { width: 16px; height: 16px; color: var(--u-t2); }
-.u-dcall.missed > .cx-icon, .u-dcall.missed .u-dcall-n { color: var(--u-red); }
-.u-dcall-n { min-width: 0; overflow: hidden; color: var(--u-t1); text-overflow: ellipsis; white-space: nowrap; }
-.u-dcall-n small { margin-left: 6px; color: var(--u-t3); font-size: 11px; }
-.u-dcall-d, .u-dcall-t { color: var(--u-t3); white-space: nowrap; font-variant-numeric: tabular-nums; }

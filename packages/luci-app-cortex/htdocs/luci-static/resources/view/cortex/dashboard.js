@@ -6,20 +6,17 @@
 'require uci';
 'require cortex.data as data';
 'require cortex.ui as cui';
-'require cortex.slot as slot';
 'require cortex.chart as chart';
 'require cortex.speedtest as speedtest';
 'require cortex.latency as latency';
 'require cortex.dashw as dashw';
-'require cortex.hw as hw';
 
 'require cortex.chanai as chanai';
-'require cortex.voice as voice';
 'require cortex.radio as radio';
 'require cortex.nlbw as nlbw';
 
 /*
- * Cortex dashboard (UniFi Network 11.1 layout): the console column (this
+ * Cortex dashboard: the console column (this
  * router, device chain, gateway, uptime, firmware state, the uplink with
  * its 24 h reachability, IPv4 address, period usage, live throughput with
  * a scrolling sparkline, internet latency and the speed test), Default
@@ -66,8 +63,6 @@ function uplinkDev(s) {
 	const w = u && u.kind != 'lan' ? u.iface : s.wans.filter((i) => i.up)[0];
 	const up = s.ports.filter((p) => p.up);
 
-	if (u?.kind == 'fibre')
-		return { name: u.device, label: _('Fibre (GPON)'), facing: false };
 	if (w)
 		return { name: w.device || w.l3_device, label: data.netLabel(w.interface), facing: false };
 	if (s.lan && up.length == 1)
@@ -82,7 +77,7 @@ return view.extend({
 	load() {
 		const cfgs = data.loadOpt([ 'nlbwmon', 'sqm', 'ddns' ]);
 
-		return Promise.all([ data.useStyles(), data.load(), slot.status(),
+		return Promise.all([ data.useStyles(), data.load(),
 			nlbw.periods(),
 			/* one load of the optional configs (one uci changes request, not three) */
 			cfgs.then((h) => h.indexOf('nlbwmon') >= 0 ? uci.get_first('nlbwmon', 'nlbwmon', 'database_interval') : null),
@@ -92,21 +87,6 @@ return view.extend({
 			data.isp(null), L.resolveDefault(data.deviceIcons(), false),
 			cfgs.then((h) => h.indexOf('ddns') >= 0 ? L.resolveDefault(callCerts(), []) : []),
 			data.loadCss('dash') ]);
-	},
-
-	/* the Phone Calls widget's data, only while it is shown; redraws on a change */
-	loadCalls() {
-		if (!dashw.layout().includes('calls'))
-			return Promise.resolve();
-
-		return voice.calls(5).then((r) => {
-			const c = r?.ok && r.enabled ? { calls: r.calls || [], missed: r.missed || 0 } : null;
-
-			if (JSON.stringify(c) == JSON.stringify(this.calls ?? null))
-				return;
-			this.calls = c;
-			dashw.draw(this);
-		});
 	},
 
 	/* DDNS names with an issued SSL certificate (Settings › Internet ›
@@ -128,7 +108,7 @@ return view.extend({
 			E('a', { 'class': 'u-ssl', 'href': L.url('admin/settings/internet'), 'data-tip': names.join(', ') }, [ cui.icon('lock') ]), t ]);
 	},
 
-	render([ , snap, st, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs ]) {
+	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs ]) {
 		this.certs = certs || [];
 		this.snap = snap;
 		this.isp = isp;
@@ -183,8 +163,8 @@ return view.extend({
 		this.chart = chart.create({
 			title: _('Throughput'),
 			height: 430,
-			/* an even grid, close to UniFi's Internet chart (its is about
-			   23 x 10) without copying it */
+			/* an even grid, close to a compact Internet chart (about
+			   23 x 10) without copying one */
 			grid: { cols: 20, rows: 8 },
 			series: [ { label: _('Download'), cls: 'down', arrow: '↓' }, { label: _('Upload'), cls: 'up', arrow: '↑' },
 				{ label: _('Latency'), cls: 'lat', axis: 'y2' } ],
@@ -224,18 +204,10 @@ return view.extend({
 			])
 		]);
 
-		this.slotBox = E('div', {});
-		const slotDraw = (s) => dom.content(this.slotBox, slot.banner(s, slotDraw));
-
-		slotDraw(st);
-		if (st)
-			data.poll(() => slot.status().then(slotDraw), 60);
-
 		this.draw();
 		this.history();
 		this.uptime();
 		this.loadApps().then(() => dashw.draw(this));
-		this.loadCalls();
 		this.startLive();
 
 		data.poll(() => Promise.all([ data.load(true), this.chanai && dashw.layout().includes('channels') ? chanai.status().then((r) => r ?? this.chanai) : this.chanai ]).then(([ s, c ]) => {
@@ -251,7 +223,6 @@ return view.extend({
 		/* data.poll: these were all fetched just now (load(), above) */
 		data.poll(() => this.history(), 60);
 		data.poll(() => this.loadApps().then(() => dashw.draw(this)), 120);
-		data.poll(() => this.loadCalls(), 60);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
 			this.latSt = l || this.latSt;
@@ -260,7 +231,7 @@ return view.extend({
 		}), 300);
 		this.ispWait();
 
-		return E('div', {}, [ this.slotBox, root ]);
+		return root;
 	},
 
 	/*
@@ -444,7 +415,7 @@ return view.extend({
 	},
 
 	/*
-	 * A speed test in the sparkline, as UniFi draws it: its download and
+	 * A speed test in the sparkline: download and upload drawn
 	 * upload figures (the average so far, then the result) every 300 ms on
 	 * the same scrolling time line as live throughput. Upload appears when
 	 * its phase starts.
@@ -552,7 +523,7 @@ return view.extend({
 		return out.map((o) => o && [ o.na ? o.avg / o.na : null, o.na ? o.min : null, o.na ? o.max : null, o.loss / o.n ]);
 	},
 
-	/* the ISP of the uplink: its logo (by AS number, from static.ui.com) and name */
+	/* the ISP of the uplink: its logo (by AS number) and name */
 	ispTag(isp) {
 		/* kept between redraws so the logo does not reload */
 		const key = `${isp.asn}/${isp.name}`;
@@ -815,8 +786,8 @@ return view.extend({
 				E('div', {}, cui.kv([
 					/* the ISP (logo and name) in place of the globe and interface, once known */
 					[ E('a', { 'class': 'u-dwan', 'href': L.url('admin/settings/internet'), 'click': (ev) => { if (ui) { ev.preventDefault(); this.ispPanel(); } },
-						'data-tip': ui && isp ? `${s.uplink.kind == 'fibre' ? _('Fibre (GPON)') : data.netLabel(ui.interface)} · AS${+isp.asn}` : null },
-						ui && isp ? [ this.ispTag(isp) ] : [ cui.icon('globe'), ui ? (s.uplink.kind == 'fibre' ? _('Fibre') : data.netLabel(ui.interface)) : _('Internet') ]),
+						'data-tip': ui && isp ? `${data.netLabel(ui.interface)} · AS${+isp.asn}` : null },
+						ui && isp ? [ this.ispTag(isp) ] : [ cui.icon('globe'), ui ? data.netLabel(ui.interface) : _('Internet') ]),
 						ui ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]) ],
 					[ _('IPv4 Address'), this.addr(ip4, 4) ],
 					[ _('IPv6 Address'), this.addr(ip6, 6, true) ],
@@ -860,12 +831,11 @@ return view.extend({
 	},
 
 	/*
-	 * The uplink's side panel, as UniFi opens it from the ISP on the
-	 * dashboard: Wired Connectivity Details (status, provider, interface,
-	 * port, addresses), Connection (throughput, latency, loss, uptime),
-	 * Physical & Link Details (fibre optics, or the Ethernet link), SLA
-	 * Monitor (the latency targets: latency and availability over 24 h) and
-	 * Capacity (Smart Queues' rates). Everything comes from what the
+	 * The uplink's side panel: Wired Connectivity Details (status,
+	 * provider, interface, port, addresses), Connection (throughput,
+	 * latency, loss, uptime), Physical & Link Details (the Ethernet link),
+	 * SLA Monitor (the latency targets: latency and availability over 24 h)
+	 * and Capacity (Smart Queues' rates). Everything comes from what the
 	 * router measures; nothing is estimated.
 	 */
 	ispPanel() {
@@ -875,9 +845,8 @@ return view.extend({
 		if (!ui)
 			return;
 
-		const fibre = s.uplink.kind == 'fibre';
 		const isp = this.isp?.enabled && this.isp.name ? this.isp : null;
-		const title = `${isp?.name || _('Internet')} (${fibre ? _('Fibre') : data.netLabel(ui.interface)})`;
+		const title = `${isp?.name || _('Internet')} (${data.netLabel(ui.interface)})`;
 		const body = E('div', {}, [ cui.section(null, [ E('span', { 'class': 'u-muted' }, [ _('Loading…') ]) ]) ]);
 		const dev = s.devices?.[ui.l3_device || ui.device] || {};
 		const lower = s.devices?.[ui.device] || {};
@@ -891,7 +860,7 @@ return view.extend({
 		this.ipanel ??= new cui.Panel({});
 		this.ipanel.open(title, [ { id: 'isp', icon: 'binoculars', label: _('Overview'), render: () => body } ], 'isp');
 
-		Promise.all([ fibre ? hw.gponStatus() : null, this.latHist('24h'), this.uptime() ]).then(([ g, hist, up ]) => {
+		Promise.all([ this.latHist('24h'), this.uptime() ]).then(([ hist, up ]) => {
 			const win = up || { full: false, range: null };
 			const targets = (this.latSt?.targets || []).filter((t) => t.enabled);
 			/* per target: share of 24 h probes answered (100 - mean loss of its points) */
@@ -907,7 +876,6 @@ return view.extend({
 			const uptime24 = up24.length ? Math.max(...up24) : null;
 			/* the targets' best latency and loss, graded as on the latency card */
 			const level = lat == null ? null : latency.fmt.level({ current: lat, loss: lossNow ?? 0 });
-			const gt = fibre ? hw.gponText(g) : null;
 			const q = (uci.sections('sqm', 'queue') || []).filter((x) => x.enabled == '1' && (x.interface == ui.l3_device || x.interface == ui.device || x.interface == ui.interface))[0];
 			const passing = up24.length && up24.every((v) => v >= HEALTHY_PCT);
 
@@ -916,7 +884,7 @@ return view.extend({
 					[ _('Connection Status'), ui.up ? ok(_('Online')) : E('span', { 'class': 'u-bad' }, [ _('Offline') ]) ],
 					[ _('Service Provider'), isp ? this.ispTag(isp) : '-' ],
 					[ _('Interface'), data.netLabel(ui.interface) ],
-					[ _('Port'), E('a', { 'href': L.url('admin/settings/internet') }, [ fibre ? _('Fibre (GPON)') : (lower.name || ui.device || '-') ]) ],
+					[ _('Port'), E('a', { 'href': L.url('admin/settings/internet') }, [ lower.name || ui.device || '-' ]) ],
 					[ _('Protocol'), (ui.proto || '-').toUpperCase() ],
 					[ _('IPv4 Address'), this.addr((ui['ipv4-address'] || [])[0]?.address, 4) ],
 					[ _('IPv6 Address'), this.addr(ip6, 6, true) ]
@@ -928,13 +896,7 @@ return view.extend({
 					[ win.full ? _('Internet Uptime (24h)') : _('Internet Uptime (%s)').format(win.range || '-'), uptime24 == null ? '-' : `${+uptime24.toFixed(2)}%` ],
 					[ _('Connected For'), ui.uptime ? data.fmtDuration(ui.uptime) : '-' ]
 				]), { extra: level ? E('span', { 'class': level == 'good' ? 'u-dok' : 'u-dwarn' }, [ latency.fmt.label(level) ]) : null }),
-				fibre ? cui.section(_('Physical & Link Details'), cui.kv([
-					[ _('Registration'), gt.registered ? ok(gt.short) : warn(gt.short || '-') ],
-					[ _('Received Power'), gt.rx ],
-					[ _('Transmit Power'), gt.txpower ],
-					[ _('Optics Temperature'), gt.temp ],
-					[ _('ONU-ID'), gt.onuId ]
-				])) : cui.section(_('Physical & Link Details'), cui.kv([
+				cui.section(_('Physical & Link Details'), cui.kv([
 					[ _('Speed'), lower.speed ? ok(lower.speed) : '-' ],
 					[ _('Duplex'), lower.duplex || '-' ]
 				])),

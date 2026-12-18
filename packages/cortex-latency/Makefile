@@ -1,6 +1,6 @@
 #
-# cortex-latency: internet latency for the Cortex LuCI UI (UniFi's
-# Google / Microsoft / Cloudflare latency strip).
+# cortex-latency: internet latency for the Cortex LuCI UI
+# (Google / Microsoft / Cloudflare latency strip).
 #
 # A ucode daemon (procd, nice 10) probes a few hosts every minute: ICMP
 # echo, or the TCP handshake time to port 443 for hosts that drop ICMP.
@@ -13,7 +13,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cortex-latency
 PKG_VERSION:=1.0
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Ankur Pandey <ankurpandeyvns@gmail.com>
 

@@ -65,12 +65,12 @@ const callIdentSearch = rpc.declare({ object: 'cortex.clientid', method: 'search
 const callIdentOverride = rpc.declare({ object: 'cortex.clientid', method: 'set_override', params: [ 'mac', 'dev_id', 'glyph' ], reject: true });
 
 /*
- * Device images, as the UniFi Network app shows them: cortex-clientid
- * matches each client to a device of Ubiquiti's public device list
- * (dev_id) or at least to a vendor (dev_vendor_id), and the browser loads
- * the PNG straight from Ubiquiti's server. Sizes the server has: 25, 51,
- * 101, 129 and 257 px square. Settings > System > Appearance turns this
- * off ("Device icons from ui.com"); the theme's glyphs are the fallback.
+ * Device images: cortex-clientid matches each client to a device of the
+ * public device list (dev_id) or at least to a vendor (dev_vendor_id),
+ * and the browser loads the PNG straight from the list's CDN. Sizes the
+ * server has: 25, 51, 101, 129 and 257 px square. Settings > System >
+ * Appearance turns this off ("Device icons from ui.com"); the theme's
+ * glyphs are the fallback.
  */
 const FP_BASE = 'https://static.ui.com/fingerprint/0/';
 const FP_SIZES = [ 25, 51, 101, 129, 257 ];
@@ -363,44 +363,6 @@ function signalLevel(dbm) {
 	return t ? { word: t[1], tone: t[2] } : { word: _('Poor'), tone: 'bad' };
 }
 
-/* The fibre (GPON) netdev. The router names it in cortex.gpon status
- * (netdev) when it knows; the kernel driver calls it pon0. */
-const PON_DEV = 'pon0';
-const ponDev = (gs) => gs?.netdev || PON_DEV;
-const isPon = (dev) => /^pon[0-9]*$/.test(String(dev || '').split('.')[0]);
-
-/* cortex.gpon status -> one word: no-rxinit, halted, registered, signal,
- * no-light or starting (in that order of priority); null without status.
- * The one reader of the status words: onu.state (O1..O7, O5 = registered),
- * sync and the g2425g-fibre service phase (starting, registering, up,
- * no-signal, no-rxinit, halted). Halted is the ONU's flag (halted) or the
- * service's phase; the driver reports O1 while halted. */
-function fibreState(gs) {
-	if (!gs) return null;
-	if (gs.service?.phase == 'no-rxinit') return 'no-rxinit';
-	if (gs.halted || gs.service?.phase == 'halted') return 'halted';
-	if (gs.onu?.state == 'O5') return 'registered';
-	if (gs.sync == 'locked') return 'signal';
-	if (gs.service?.phase == 'no-signal' || gs.los) return 'no-light';
-
-	return 'starting';
-}
-
-/* the fibre service's last message while it works towards registration;
- * null once it is up (its message then still names the registration) */
-function fibreNote(gs) {
-	const s = gs?.service;
-
-	return s?.last && s.phase != 'up' ? s.last : null;
-}
-
-/* the fibre stack is installed: the router says so (fibre_service), or,
- * on firmware older than that field, it reports an ONU or the service,
- * or the g2425g-fibre config exists (uci must be loaded for that) */
-function fibreInstalled(gs) {
-	return !!(gs?.fibre_service || gs?.onu || gs?.service || uci.get('g2425g-fibre', 'main'));
-}
-
 /* "HH:MM" or "H:MM", 00:00-23:59: the rule of cortex-common parse_time() */
 const HHMM = /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/;
 const vHHMM = (v) => HHMM.test(String(v ?? '').trim()) ? null : _('Enter a time (HH:MM).');
@@ -425,30 +387,6 @@ function ago(t, empty) {
 
 /* a latency: one decimal under 10 ms */
 const fmtMs = (v, empty) => v == null || v === '' ? (empty ?? '-') : `${+v < 10 ? (+v).toFixed(1) : Math.round(+v)} ms`;
-
-/* a call's length: m:ss, h:mm:ss from an hour */
-function fmtCallDur(s) {
-	s = Math.max(0, Math.floor(+s || 0));
-	const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
-
-	return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
-
-/* call log: the phone a call was on (g2425g-voice call records: device) */
-const PHONE_NAMES = { webphone: _('Web Phone'), softphone: _('LAN softphone') };
-
-function phoneLabel(dev) {
-	const m = /^line([0-9]+)$/.exec(String(dev || ''));
-
-	if (m) return +m[1] > 0 ? `${_('Phone port')} ${+m[1] + 1}` : _('Phone port');
-
-	return PHONE_NAMES[dev] || dev;
-}
-
-/* call log: direction -> icon (missed: an incoming call not answered) */
-const CALL_DIR = { in: 'phone-incoming', missed: 'phone-missed', out: 'phone-outgoing', internal: 'phone' };
-const callIcon = (c) => c?.direction == 'in' ? (c.answered ? CALL_DIR.in : CALL_DIR.missed) :
-	c?.direction == 'internal' ? CALL_DIR.internal : CALL_DIR.out;
 
 /* date and time formats: in the browser's time zone, or in router time
  * with tz = the router's offset from UTC in seconds */
@@ -489,17 +427,13 @@ const CLASS_GROUP = {
 	network: 'network', iot: 'iot'
 };
 
-/* ISP logos (by AS number), as the UniFi app shows them */
+/* ISP logos (by AS number) */
 const ASN_LOGO = 'https://static.ui.com/asn/';
 const ispLogo = (asn) => +asn > 0 ? `${ASN_LOGO}${+asn}_101x101.png` : null;
 
 /* collectd's RAM-backed RRD files */
 const RRD_DIR = '/tmp/rrd';
 const rrdPath = (host, dev, plugin, file) => `${RRD_DIR}/${host}/${plugin || 'interface'}-${dev}/${file || 'if_octets'}.rrd`;
-
-/* The project's GitHub repository (owner/name): documentation links. */
-const REPO_FALLBACK = 'dtechterminal/g2425g-openwrt';
-const repoUrl = (path, st) => `https://github.com/${st?.repo || REPO_FALLBACK}${path || ''}`;
 
 /* a stylesheet of cortex/, once per page: resolves once it has loaded */
 function loadCss(name) {
@@ -553,11 +487,9 @@ return baseclass.extend({
 	splitList, isMainTable,
 	BAND, freqBand, bandOf, bandLabel: (id) => BAND[id] || id, CH5_BLOCKS, block5,
 	SIGNAL_TIERS, signalLevel,
-	PON_DEV, ponDev, isPon, fibreState, fibreNote, fibreInstalled,
-	HHMM, vHHMM, ago, fmtMs, fmtCallDur, phoneLabel, CALL_DIR, callIcon,
+	HHMM, vHHMM, ago, fmtMs,
 	DATETIME, TIMEOFDAY, fmtDateTime, linkSpeed, speedName: linkSpeed,
 	FP_CDN: FP_BASE, ispLogo, RRD_DIR, rrdPath,
-	REPO_FALLBACK, repoUrl,
 	svgEl, store, chip,
 
 	fmtBytes(n) {
@@ -864,7 +796,7 @@ return baseclass.extend({
 
 			const cfg = (d.netcfg || {})[i.interface] || {};
 			/* an interface with its own routing table (ip4table/ip6table,
-			 * e.g. a fibre ISP's voice VLAN) is never the uplink: netifd
+			 * e.g. a provider VLAN) is never the uplink: netifd
 			 * lists its default route, but only traffic from its own
 			 * address uses it */
 			const own = (t) => !isMainTable(t);
@@ -898,8 +830,7 @@ return baseclass.extend({
 			const cfg = (d.netcfg || {})[i.interface] || {};
 
 			uplink = { iface: i, gateway: c.gateway, metric: c.metric,
-				/* fibre: PPPoE/IPoE on the GPON netdev (pon0 or a VLAN on it) */
-				kind: /^pon\d/.test(dev) ? 'fibre' : c.wan ? 'wan' : 'lan',
+				kind: c.wan ? 'wan' : 'lan',
 				device: i.l3_device || dev, port: dev.split('.')[0],
 				vlan: (/\.(\d+)$/.exec(dev) || [])[1] || null, proto: cfg.proto || i.proto,
 				fallback: cands.slice(1).map((x) => x.iface.interface) };
@@ -1018,7 +949,7 @@ return baseclass.extend({
 			c.os = id?.os || null;
 			c.model = id?.model || null;
 			c.dev = c.gateway ? null : this.devOf(id);
-			/* unnamed: the matched device's name, as UniFi shows it */
+			/* unnamed: the matched device's name */
 			c.display = c.name || (devIcons && c.dev?.id ? c.dev.name : null) || c.ipaddrs[0] || mac;
 			c.online = !!(c.wireless || c.seen || (c.lease && (c.lease.expires == null || c.lease.expires > 0)));
 
@@ -1247,14 +1178,13 @@ return baseclass.extend({
 	netLabel: netLabel,
 
 	/* How a port's device is shown: lan1 -> LAN 1 (as on the router's back
-	 * panel), the fibre (pon0), the USB internet backup (cortex-multiwan's
-	 * usbwan), the WAN port; anything else as it is. The one place for it. */
+	 * panel), the USB internet backup (cortex-multiwan's usbwan), the WAN
+	 * port; anything else as it is. The one place for it. */
 	portLabel(dev, role) {
 		const d = String(dev || '');
 		const m = d.match(/^(lan|wan)(\d+)$/i);
 
 		if (m) return `${m[1].toUpperCase()} ${m[2]}`;
-		if (/^pon\d*$/.test(d)) return _('Fibre');
 		if (/^usbwan/.test(d)) return _('USB');
 		if (/^wan/i.test(d) || role == 'wan') return _('WAN');
 

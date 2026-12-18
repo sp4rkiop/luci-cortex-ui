@@ -9,7 +9,7 @@
 
 /*
  * Internet latency (package cortex-latency, rpcd object cortex.latency),
- * as UniFi shows it under the throughput chart: one row per target
+ * under the throughput chart: one row per target
  * (Google, Microsoft and Cloudflare by default) with its favicon, the
  * current latency coloured good / fair / poor, a sparkline of the last
  * hour or day (cortex/chart.js: hover, touch and arrow keys) and, on
@@ -34,7 +34,7 @@ const callIcons = rpc.declare({ object: 'cortex.latency', method: 'icons', param
 const callSet = rpc.declare({ object: 'cortex.latency', method: 'set_targets', params: [ 'targets', 'interval' ], expect: { '': {} } });
 const callRefresh = rpc.declare({ object: 'cortex.latency', method: 'refresh_icon', params: [ 'target' ], expect: { '': {} } });
 
-/* UniFi-like thresholds: latency in ms, then loss in percent can only make it worse */
+/* thresholds: latency in ms, then loss in percent can only make it worse */
 const GOOD = 50, FAIR = 150;
 const LEVEL = { good: _('Good'), fair: _('Fair'), poor: _('Poor'), none: _('No data') };
 /* The router's choices (cortex-latency latency.uc, sent in cortex.latency
@@ -338,7 +338,7 @@ const Editor = baseclass.extend({
 const Widget = baseclass.extend({
 	__init__(o) {
 		this.o = o || {};
-		/* D05: UniFi's console row under Throughput; it opens the full section */
+		/* D05: the console row under Throughput; it opens the full section */
 		this.bar = E('button', { 'type': 'button', 'class': 'u-dlat', 'hidden': '', 'click': () => this.o.open?.() });
 
 		this.range = data.store('cortex.lat.range') == '24h' ? '24h' : '1h';

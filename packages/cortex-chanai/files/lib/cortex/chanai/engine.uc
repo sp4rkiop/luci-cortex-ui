@@ -15,7 +15,7 @@
 //   survey(r) -> [{ freq, in_use, time, busy, tx, rx, bss_rx, noise }],
 //   scan(r, freqs) -> { ok, error, unsupported, bss: [ parse_bss() ] },
 //   tz_offset() -> seconds east of UTC (optional),
-//   calls() -> parse_calls(), csa(r, args) -> { ok, error },
+//   csa(r, args) -> { ok, error },
 //   remember(r, channel) -> { ok, skipped, error },
 //   persist_history(events) -> bool, events() -> [{ type, ifname, freq, t }],
 //   requests() -> [{ id, cmd, radio, plan_id, force }],
@@ -38,7 +38,6 @@ export function create(env, saved) {
 		pending_remember: saved?.pending_remember ?? {},
 		night: saved?.night ?? { key: null, done: {}, retry: {}, pending: {} },
 		requests: [],
-		calls: null,
 		cfg: null
 	};
 
@@ -129,7 +128,7 @@ export function create(env, saved) {
 
 	/*
 	 * Can this radio scan off-channel while it beacons? mac80211 refuses
-	 * (EOPNOTSUPP) unless the phy has NL80211_FEATURE_AP_SCAN: on MT7663
+	 * (EOPNOTSUPP) unless the phy has NL80211_FEATURE_AP_SCAN: some drivers
 	 * (mt7615) without firmware offload, mac80211 leaves it out because
 	 * the driver drops hw_scan only after registering. -> { supported:
 	 * true | false | null (unknown), reason: null | "no_ap_scan" (the phy
@@ -235,18 +234,8 @@ export function create(env, saved) {
 	 * deferral
 	 * ----------------------------------------------------------- */
 
-	function call_check() {
-		S.calls = env.calls() ?? { active: true, known: false };
-		S.calls.t = env.now();
-
-		return S.calls;
-	}
-
 	/* null when clear to go, else the reason */
 	function blocked(r, nightly, force) {
-		if (call_check().active)
-			return 'call_active';
-
 		const b = ai.clients_busy(last_sample(r), S.cfg, nightly);
 
 		if (b.busy && !(force && !nightly))
@@ -579,8 +568,7 @@ export function create(env, saved) {
 	/*
 	 * A post-check failed: switch back by CSA. The switch-back is a channel
 	 * switch like any other, so it waits (stage rollback_pending, retried
-	 * every ROLLBACK_RETRY s) while a phone call is active, for as long as
-	 * the call lasts, and while devices are busy or look like they are on
+	 * every ROLLBACK_RETRY s) while devices are busy or look like they are on
 	 * a WiFi call, for at most ROLLBACK_SOFT_MAX s.
 	 */
 	function rollback(r, info, why) {
@@ -594,7 +582,7 @@ export function create(env, saved) {
 
 		const block = blocked(r, false, false);
 
-		if (block && (block == 'call_active' || now - j.pending_since < ai.ROLLBACK_SOFT_MAX)) {
+		if (block && now - j.pending_since < ai.ROLLBACK_SOFT_MAX) {
 			if (first || j.wait_reason != block) {
 				log(`${r.name}: post-check failed (${j.why}); switching back to ${j.from.primary} waits (${block})`);
 				event({ t: now, radio: r.name, band: j.from.band, type: 'move', trigger: 'rollback',
@@ -981,7 +969,6 @@ export function create(env, saved) {
 			tz_offset: env.tz_offset?.() ?? null,
 			window: { start: S.cfg.window_start, end: S.cfg.window_end,
 				slot: sprintf('%02d:%02d', int(w.slot / 60), w.slot % 60) },
-			call: S.calls ? { active: S.calls.active, known: S.calls.known, t: S.calls.t } : null,
 			last_flash: S.last_flash || null,
 			/* the channel facts the UI would otherwise copy */
 			default_2g: ai.DEFAULT_2G, blocks_5g: ai.BLOCKS_5G,

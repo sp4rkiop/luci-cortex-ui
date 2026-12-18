@@ -16,7 +16,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cortex-clientid
 PKG_VERSION:=1.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Ankur Pandey <ankurpandeyvns@gmail.com>
 
@@ -39,7 +39,7 @@ define Package/cortex-clientid/description
  class, OS, model and icon, and serves them with user aliases through the
  rpcd object cortex.clientid, along with per-client icon overrides. No
  client fingerprint is sent to a remote lookup service. With
- "Device icons from ui.com" on (the default), Ubiquiti's public device
+ "Device icons from ui.com" on (the default), the public device
  list is downloaded once a day into /tmp to match clients to product
  images, which browsers load from static.ui.com.
 endef

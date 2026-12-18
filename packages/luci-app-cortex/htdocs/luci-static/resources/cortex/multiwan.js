@@ -5,7 +5,7 @@
 'require cortex.data as data';
 
 /*
- * Settings > Internet > WAN Mode (package cortex-multiwan), as in UniFi:
+ * Settings > Internet > WAN Mode (package cortex-multiwan):
  * Failover (the first healthy WAN in priority order carries the traffic)
  * or Load Balance (new connections spread over the healthy WANs by
  * weight), with the health of each WAN from pings through it. Saved at

@@ -104,7 +104,7 @@ return view.extend({
 	 * the clients join. Saving stages a wireguard interface with a fresh
 	 * key pair, its firewall zone membership and a rule opening the UDP
 	 * port from the Internet zone; it applies through LuCI's Save & Apply
-	 * with rollback. No Teleport or UniFi gateway service is implied.
+	 * with rollback. No vendor-specific gateway service is implied.
 	 */
 	vpnForm(close) {
 		const zones = uci.sections('firewall', 'zone').map((z) => z.name).filter((z) => z && z != 'wan');

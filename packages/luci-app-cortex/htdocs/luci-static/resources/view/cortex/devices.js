@@ -24,11 +24,10 @@ function speedCls(p) {
 	return 'fe';
 }
 
-/* Port map: one square per port plus a greyed WAN/PON placeholder. */
+/* Port map: one square per port plus a greyed WAN placeholder. */
 function portMap(snap) {
 	const ports = snap.ports.filter((p) => p.role != 'wan');
 	const wan = snap.ports.filter((p) => p.role == 'wan')[0];
-	const fibre = snap.uplink?.kind == 'fibre';
 
 	return E('div', {}, [
 		E('div', { 'class': 'u-pmap', 'role': 'group', 'aria-label': _('Port map') }, ports.map((p) => E('a', {
@@ -37,11 +36,10 @@ function portMap(snap) {
 			'aria-label': `${p.label}: ${p.up ? `${p.speed} Mbps` : _('Disconnected')}`,
 			'data-tip': `${p.label}: ${p.up ? `${p.speed} Mbps ${p.duplex || ''}` : _('Disconnected')}`
 		}, [ String(p.label).replace(/\D+/g, '') || p.label ])).concat([
-			E('span', { 'class': `u-port ${wan ? speedCls(wan) : fibre ? 'ge' : 'na'}`, 'role': 'img',
-				'aria-label': wan ? _('WAN port') : fibre ? _('Fibre uplink (GPON)') : _('Fibre uplink unavailable'),
+			E('span', { 'class': `u-port ${wan ? speedCls(wan) : 'na'}`, 'role': 'img',
+				'aria-label': wan ? _('WAN port') : _('WAN port not available'),
 				'data-tip': wan ? `WAN: ${wan.up ? `${wan.speed} Mbps` : _('Disconnected')}` :
-					fibre ? _('Fibre (GPON): Internet uplink, %s').format(snap.uplink.proto == 'pppoe' ? 'PPPoE' : snap.uplink.proto || '') :
-					_('PON / WAN: not available yet') }, [ wan ? 'W' : 'P' ])
+					_('WAN port not available') }, [ 'W' ])
 		])),
 		E('div', { 'class': 'u-legend' }, [
 			E('span', {}, [ E('i', { 'class': 'u-port fe' }), data.linkSpeed(100) ]),
@@ -104,16 +102,14 @@ return view.extend({
 		ranges();
 		const search = cui.search(_('Search'), (q) => { this.query = q; this.draw(); });
 
-		/* DV02: the 10.6 management column. Sort by Topology orders the
-		   list from the gateway down; Bulk Update Management belongs to
-		   UniFi's device management service and is shown unavailable. */
+		/* DV02: the management column. Sort by Topology orders the
+		   list from the gateway down. */
 		const phonebar = cui.side([
 			search,
 			E('div', { 'class': 'u-snote' }, [ data.icon('info'),
 				E('span', {}, [ _('Firmware for this router is managed under Settings › Management.'), ' ',
 					E('a', { 'href': L.url('admin/settings/management') }, [ _('Open') ]) ]) ]),
 			cui.toggle(_('Sort by Topology'), false, (on) => { this.topo = on; this.draw(); }),
-			cui.toggle(_('Bulk Update Management'), false, null, _('UniFi update management is not available on OpenWrt.')),
 			this.groupsBox,
 			this.rangeBox,
 			cui.links([
@@ -178,7 +174,6 @@ return view.extend({
 			version: b.release ? b.release.description : null,
 			ip: lan ? (lan['ipv4-address'] || [])[0]?.address : null,
 			uplink: gw ? [ gw.via, gw.tech ].filter(Boolean).join(' ') :
-				s.uplink?.kind == 'fibre' ? [ _('Fibre (GPON)'), s.uplink.proto == 'pppoe' ? 'PPPoE' : '' ].filter(Boolean).join(' · ') :
 				s.uplink?.kind == 'wan' ? _('WAN') : null,
 			parent: gw ? gw.display : null,
 			ch2: ch(band(data.BAND['2g'])),
@@ -367,9 +362,8 @@ return view.extend({
 	 * (per band: width, channel, transmit power, minimum RSSI), IP
 	 * Settings, Advanced, Manage. Name, the LAN address and the MTU are
 	 * staged through the shared form and LuCI's apply with rollback; the
-	 * LAN address keeps the browser-reachability warning. UniFi-only
-	 * controls (Network Override, Flow Control, Locate, Set Replacement
-	 * Device) show their unavailable state.
+	 * LAN address keeps the browser-reachability warning. Network Override
+	 * and Flow Control show their unavailable state.
 	 */
 	settings() {
 		const box = E('div', {}, [ cui.section(null, [ E('span', { 'class': 'u-muted' }, [ _('Loading…') ]) ]) ]);
@@ -396,7 +390,7 @@ return view.extend({
 		/* The router's own address stays in the Networks editor, which owns
 		   the browser-lockout checks; here it is shown with a link. */
 		f.input('hostname', _('Name'), sys.hostname || '', { validate: (v) => data.HOSTNAME.test(v) ? null : _('Letters, digits and hyphens; up to 63 characters.') });
-		/* Radios, per band, as UniFi's device settings show them */
+		/* Radios, per band, as the device settings show them */
 		const radSaves = [];
 		if (rad?.devs.length) {
 			f.head(_('Radios'));
@@ -438,10 +432,8 @@ return view.extend({
 			cui.section(_('Manage'), [
 				E('label', { 'class': 'u-check', 'data-tip': _('LED behaviour is set under System › LED Configuration.') }, [
 					E('input', { 'type': 'checkbox', 'checked': '', 'disabled': '' }), E('span', {}, [ _('LED') ]) ]),
-				manage(_('Set Replacement Device'), null, _('Not available: there is no controller to move settings between devices.')),
 				manage(_('Load Configuration'), L.url('admin/system/flash'), _('Restore a configuration backup (Backup / Flash Firmware).')),
-				manage(_('Manual Firmware Update'), L.url('admin/settings/management'), _('The firmware slots and the firmware state are under Management.')),
-				manage(_('Locate'), null, _('Not available on this router.')),
+				manage(_('Manual Firmware Update'), L.url('admin/settings/management'), _('The firmware state is under Management.')),
 				manage(_('Restart'), L.url('admin/settings/management') + '#maintenance', _('Restart from Settings › Management › Controls, with a confirmation.'))
 			], { id: 'device.manage' })
 		];

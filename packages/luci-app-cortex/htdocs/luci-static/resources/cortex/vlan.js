@@ -2,7 +2,7 @@
 'require baseclass';
 
 /*
- * Bridge VLANs for the Cortex UI: UniFi-style networks (one VLAN each) and
+ * Bridge VLANs for the Cortex UI: VLAN networks (one VLAN each) and
  * port profiles (native network + tagged networks) on a DSA bridge with VLAN
  * filtering, written the OpenWrt way: `config bridge-vlan` sections on the
  * LAN bridge ('lan1:u*' = untagged + PVID, 'lan2:t' = tagged) and VLAN
@@ -349,7 +349,7 @@ function summary(m, port, label) {
 }
 
 /*
- * Firewall for a new network with its own zone (UniFi's isolated network):
+ * Firewall for a new network with its own zone (an isolated network):
  * zone net_N (input REJECT, forward REJECT, output ACCEPT), a forwarding to
  * wan when `internet`, and input rules for DHCP and DNS (and DHCPv6/ICMPv6
  * when `v6`). Other zones stay blocked: fw4's default forward policy and no

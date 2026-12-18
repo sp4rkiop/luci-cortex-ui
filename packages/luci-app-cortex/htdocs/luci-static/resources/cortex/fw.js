@@ -8,7 +8,7 @@
 'require cortex.ui as cui';
 
 /*
- * Policy Engine for the Cortex settings pages: UniFi-style zones, the zone
+ * Policy Engine for the Cortex settings pages: zones, the zone
  * matrix and firewall policies on top of fw4, which is zone-based already.
  *
  * fw4 terms used here:
@@ -161,7 +161,7 @@ const Model = baseclass.extend({
 		return n.length > 0 && n.every((x) => set.VPN_PROTO.test(uci.get('network', x, 'proto') || ''));
 	},
 
-	/* UniFi-style name: lan -> Internal, wan -> External, VPN zones -> VPN */
+	/* name: lan -> Internal, wan -> External, VPN zones -> VPN */
 	label(n) {
 		if (n == GW) return _('Gateway');
 		if (n == ANY) return _('Any');
@@ -709,7 +709,7 @@ return baseclass.extend({
 		const ob = (d) => so && !so.neg && so.dir == d;
 		const objChoices = objs.concat(so && objs.indexOf(so.name) < 0 ? [ so.name ] : []).map((n) => [ n, n ]);
 		const sk = ob('src') ? 'object' : list(r?.src_ip).length && list(r?.src_mac).length ? 'both' : list(r?.src_mac).length ? 'mac' : list(r?.src_ip).length ? 'ip' : 'any';
-		/* a new policy matches every protocol, as UniFi's; fw4's own default for a rule without proto is TCP/UDP */
+		/* a new policy matches every protocol; fw4's own default for a rule without proto is TCP/UDP */
 		const pk = r ? protoKey(r) : 'all';
 		const sched = !r ? 'always' : (r.start_date || r.stop_date || list(r.monthdays).length || r.utc_time == '1') ? 'custom'
 			: list(r.weekdays).length ? 'weekly' : (r.start_time || r.stop_time) ? 'daily' : 'always';

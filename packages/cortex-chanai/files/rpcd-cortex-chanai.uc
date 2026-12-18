@@ -91,18 +91,6 @@ function valid_radio(name) {
 	return type(name) == 'string' && match(name, /^[A-Za-z0-9_]+$/) && cursor().get('wireless', name) == 'wifi-device';
 }
 
-/*
- * A phone call the daemon saw in the last two minutes. rpcd forks nothing
- * (a slow asterisk would stall every call rpcd serves): the daemon checks
- * the line itself right before any scan or switch, and a refusal reaches
- * the UI as radio.last_request.error = "call_active".
- */
-function call_seen(st) {
-	const c = st?.call;
-
-	return !!(c?.active && (st.updated ?? 0) - (c.t ?? 0) < 120);
-}
-
 function queue(cmd, a) {
 	const id = sprintf('%d-%06d', time(), int(clock(true)[1] / 1000) % 1000000);
 	const r = { id: id, cmd: cmd, radio: a.radio, plan_id: a.plan_id, force: yes(a.force), t: time() };
@@ -281,7 +269,7 @@ const methods = {
 			return {
 				...s, radios: radios, limits: ai.LIMITS,
 				dfs: false, dfs_locked: true,
-				defer_on_call: true, defer_on_busy: true,
+				defer_on_busy: true,
 				slot: st?.window?.slot ?? null,
 				window_minutes: w.len
 			};
@@ -364,8 +352,6 @@ const methods = {
 				return { ok: false, error: 'busy' };
 			if (r.scan?.supported === false)
 				return { ok: false, error: 'scan_unsupported' };
-			if (call_seen(st))
-				return { ok: false, error: 'call_active' };
 
 			return queue('optimize', a);
 		}
@@ -378,8 +364,6 @@ const methods = {
 			const bad = precheck(a, true);
 
 			if (bad) return bad;
-			if (call_seen(status_now()))
-				return { ok: false, error: 'call_active' };
 
 			return queue('apply', a);
 		}

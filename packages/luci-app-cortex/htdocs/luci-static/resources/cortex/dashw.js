@@ -10,14 +10,14 @@
  * Parts of view/cortex/dashboard.js, kept apart so the view stays small:
  * the widget cards (Top APs | Top Clients | Top Apps; Most Common Devices;
  * Application and WiFi technology rings; active channels; band, TX retries,
- * WiFi connectivity and AP density; the phone's newest calls), the Dashboard Widgets
+ * WiFi connectivity and AP density), the Dashboard Widgets
  * drawer, the throughput tooltip and the nlbwmon period. draw(v) and
  * customize(v) work on the view: v.snap, v.chanai, v.widgets.
  * Licensed to the public under the Apache License 2.0.
  */
 
-const DEFAULT = [ 'aps', 'clients', 'apps', 'devices', 'traffic', 'tech', 'channels', 'retries', 'connectivity', 'signal', 'calls' ];
-/* consecutive widgets of a group share one card, as in 11.1 */
+const DEFAULT = [ 'aps', 'clients', 'apps', 'devices', 'traffic', 'tech', 'channels', 'retries', 'connectivity', 'signal' ];
+/* consecutive widgets of a group share one card */
 const TOP = [ 'aps', 'clients', 'apps' ], WIFI = [ 'retries', 'connectivity', 'signal' ];
 const RETRY = [ 35, 25, 20, 15, 10, 5, 0 ];
 const GEN = [ [ 7, 'WiFi 7', 'var(--u-blue)' ], [ '6e', 'WiFi 6E', 'var(--u-up)' ], [ 6, 'WiFi 6', 'var(--u-green)' ], [ 5, 'WiFi 5', 'var(--u-down)' ],
@@ -32,24 +32,6 @@ const CHANNELS = {
 	[data.BAND['2g']]: [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 ],
 	[data.BAND['5g']]: [ 36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165 ]
 };
-
-/* Phone Calls widget: a call's icon and line (names, icons and the
-   length from data.js, as on the Phone page) */
-function callRow(c) {
-	const missed = c.status == 'missed';
-	const icon = c.direction == 'in' ? (missed ? data.CALL_DIR.missed : data.CALL_DIR.in) : c.direction == 'out' ? data.CALL_DIR.out : data.CALL_DIR.internal;
-	const dur = c.answered ? data.fmtCallDur(c.duration) : missed ? _('Missed') : _('Not answered');
-	const d = new Date(c.time * 1000);
-	const today = d.toDateString() == new Date().toDateString();
-
-	return E('div', { 'class': `u-dcall${missed ? ' missed' : ''}`, 'data-tip': d.toLocaleString() }, [
-		cui.icon(icon),
-		E('span', { 'class': 'u-dcall-n' }, [ c.name || c.number || _('Unknown'), c.name && c.number ? E('small', {}, [ c.number ]) : '' ]),
-		E('span', { 'class': 'u-dcall-d' }, [ c.device ? `${data.phoneLabel(c.device)} · ${dur}` : dur ]),
-		E('span', { 'class': 'u-dcall-t' }, [ today ? data.fmtDateTime(c.time, { format: data.TIMEOFDAY }) :
-			d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) ])
-	]);
-}
 
 /* experience from the median signal of a group of clients (the grades
    of data.signalLevel, as on the Clients page) */
@@ -227,20 +209,6 @@ return baseclass.extend({
 						}) ]) ]) :
 					E('div', { 'class': 'u-wempty sm' }, [ _('No WiFi Clients') ]), null, 'u-w-half u-dringw');
 			},
-			/* Phone Calls: the newest calls and the missed ones not seen yet
-			   (Settings > Phone marks them seen); hidden without a call log */
-			calls: () => {
-				const c = v.calls;
-
-				if (!c)
-					return '';
-
-				const more = E('span', {}, [
-					c.missed ? data.chip(c.missed == 1 ? _('1 missed') : _('%d missed').format(c.missed), 'bad') : '' ]);
-
-				return box(N.calls, c.calls.length ? E('div', { 'class': 'u-dcalls' }, c.calls.map(callRow)) :
-					E('div', { 'class': 'u-wempty sm' }, [ _('No calls yet') ]), more, 'u-w-half u-dcallsw');
-			},
 			/* Active Channels: every channel of each band, the ones the radios use lit */
 			channels: () => {
 				const bands = Object.keys(CHANNELS).filter((b) => s.radios.some((r) => r.band == b));
@@ -391,8 +359,7 @@ return baseclass.extend({
 
 	names() {
 		return { aps: _('Top APs'), clients: _('Top Clients'), apps: _('Top Apps'), retries: _('AP Radio TX Retries'), connectivity: _('WiFi Connectivity'),
-			signal: _('Signal Strength'), channels: _('Active Channels'), tech: _('WiFi Technology'), devices: _('Most Common Devices'), traffic: _('Application'),
-			calls: _('Phone Calls') };
+			signal: _('Signal Strength'), channels: _('Active Channels'), tech: _('WiFi Technology'), devices: _('Most Common Devices'), traffic: _('Application') };
 	},
 
 	/* D06: Dashboard Widgets drawer: choose, one Reorder mode (drag the
@@ -400,7 +367,7 @@ return baseclass.extend({
 	customize(v) {
 		const names = this.names();
 		const panel = v.wpanel ??= new cui.Panel({ onclose: () => { v.reorder = false; } });
-		const save = (list) => { cui.store('cortex.dash.widgets', list); this.draw(v); panel.draw(); v.loadCalls?.(); };
+		const save = (list) => { cui.store('cortex.dash.widgets', list); this.draw(v); panel.draw(); };
 
 		v.lpanel?.close();
 
@@ -458,7 +425,7 @@ return baseclass.extend({
 				cui.note(_('The chart stays at the top. Choices are kept in this browser.')),
 				E('div', { 'class': 'u-wfoot' }, [ E('button', { 'type': 'button', 'class': 'u-link u-wrestore',
 					'disabled': JSON.stringify(on) == JSON.stringify(DEFAULT) ? '' : null,
-					'click': () => { v.worder = null; v.reorder = false; cui.store('cortex.dash.widgets', null); this.draw(v); panel.draw(); v.loadCalls?.(); } }, [ _('Restore Default') ]) ])
+					'click': () => { v.worder = null; v.reorder = false; cui.store('cortex.dash.widgets', null); this.draw(v); panel.draw(); } }, [ _('Restore Default') ]) ])
 			]);
 		};
 

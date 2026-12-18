@@ -32,7 +32,7 @@
 // over it on every call, so they apply at once and always win.
 //
 // Entries may carry dev_id, dev_name, dev_vendor_id, dev_vendor and
-// dev_match: the client's device in Ubiquiti's public device list, for
+// dev_match: the client's device in the public device list, for
 // images from static.ui.com (see cortex.clientid.fingerprint).
 'use strict';
 

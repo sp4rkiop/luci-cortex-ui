@@ -16,15 +16,9 @@
  * then the IPv4 and IPv6 configuration), every field initialised from
  * UCI by wan.read(). save() stages the interface through wan.save() and
  * the connection's queue (sqm), UPnP (upnpd) and Dynamic DNS services
- * (ddns), each only when its fields changed. The fibre (PON) port is
- * offered next to the Ethernet ports as its netdev (cortex/data.js
- * ponDev(): pon0, which the GPON datapath creates, notes/research/gpon.md §6). A firmware without the
- * fibre service (g2425g-fibre) cannot bring it up, and the editor says
- * so. Licensed to the public under the Apache License 2.0.
+ * (ddns), each only when its fields changed.
+ * Licensed to the public under the Apache License 2.0.
  */
-
-/* the fibre port's network device: cortex/data.js */
-const PON = data.PON_DEV;
 
 /* Dynamic DNS: Cloudflare (ddns-scripts-cloudflare), and the providers whose
    API token also proves a domain to acme.sh: [ dnsapi hook, its variable ] */
@@ -87,9 +81,7 @@ return baseclass.extend({
 			.then((r) => { this.providers = Array.from(new Set(names(r[3]).concat(names(r[4])))).sort(); this.ifs = r[8] || []; });
 	},
 
-	PON: PON,
-
-	/* a port's name for people: the fibre port, else the Ethernet label */
+	/* a port's name for people */
 	portLabel: (p) => data.portLabel(p),
 
 	/* the device a queue shapes: the PPP interface for PPPoE */
@@ -162,8 +154,8 @@ return baseclass.extend({
 	},
 
 	/*
-	 * Dynamic DNS services bound to connection n (or its IPv6 companion),
-	 * UniFi style: Cloudflare takes a hostname, its zone and an API token
+	 * Dynamic DNS services bound to connection n (or its IPv6 companion):
+	 * Cloudflare takes a hostname, its zone and an API token
 	 * (ddns-scripts cloudflare.com-v4: domain "host@zone", username
 	 * "Bearer"); each entry updates the IPv4 (A) or IPv6 (AAAA) record, and
 	 * "IPv4 + IPv6" makes one of each. Offered only while the connection
@@ -364,10 +356,7 @@ return baseclass.extend({
 
 	/*
 	 * The editor form of connection s (null: a new one).
-	 * ctx: { ports: Set, br: bool (the port leaves the LAN), up(p), guarded(p),
-	 *        pon: bool (offer the fibre port),
-	 *        ponTx: bool (the fibre service is installed: the fibre link starts
-	 *               once a connection is on pon0) }
+	 * ctx: { ports: Set, br: bool (the port leaves the LAN), up(p), guarded(p) }
 	 */
 	build(s, ctx) {
 		const n = s?.['.name'] || null;
@@ -404,20 +393,12 @@ return baseclass.extend({
 				needs6(all) && taken.has(`${v}6`) ? _('Choose a different name. Its IPv6 companion name is already used.') : null) });
 		}
 
-		const eth = Array.from(ctx.ports).filter((p) => p != PON);
-		const pon = ctx.pon || r.port == PON;
-		const tx = !!ctx.ponTx;
+		const eth = Array.from(ctx.ports);
 
-		f.select('port', _('Port'), r.port, [ [ '', _('Select a port') ], ...eth.map((p) => [ p, ctx.up(p) ? _('%s (link active)').format(data.portLabel(p)) : data.portLabel(p) ]),
-			...(pon ? [ [ PON, tx ? _('Fibre (PON)') : _('Fibre (PON), no fibre driver installed') ] ] : []) ], {
-			validate: (v, all) => !v ? _('Select the port connected to your modem or ONT.') :
-				v == PON ? (tx || all.ponok ? null : _('Confirm below that this connection stays down for now.')) : all.override ? null : ctx.guarded(v),
+		f.select('port', _('Port'), r.port, [ [ '', _('Select a port') ], ...eth.map((p) => [ p, ctx.up(p) ? _('%s (link active)').format(data.portLabel(p)) : data.portLabel(p) ]) ], {
+			validate: (v, all) => !v ? _('Select the port connected to your modem or ONT.') : all.override ? null : ctx.guarded(v),
 			help: ctx.br ? _('Connect your modem or ONT here. This port will stop serving local devices.') : null });
-		f.check('override', _('Access warning'), false, _('I have another way to reach the router. Use this port anyway.'), { show: (v) => v.port != PON && !!ctx.guarded(v.port) });
-		f.text('', E('div', { 'class': 'u-sinfo warn' }, [ data.icon('triangle-alert'), E('span', {}, [
-			_('This firmware has no fibre driver installed, so this connection stays down. It is saved as set here and comes up once a firmware with fibre support is installed. Until then, reach the Internet through an Ethernet port.') ]) ]),
-			{ show: (v) => v.port == PON && !tx });
-		f.check('ponok', _('Fibre WAN'), r.port == PON, _('I understand: this connection stays down until fibre support is installed.'), { show: (v) => v.port == PON && !tx });
+		f.check('override', _('Access warning'), false, _('I have another way to reach the router. Use this port anyway.'), { show: (v) => !!ctx.guarded(v.port) });
 		f.check('tagged', _('VLAN ID'), r.tagged, _('My provider supplied a VLAN ID'));
 		f.input('vlan', '', r.vlan, { show: (v) => v.tagged, placeholder: `${set.VLAN_MIN}-${set.VLAN_MAX}`,
 			validate: (v) => set.vVlan(v) }).ctl.setAttribute('aria-label', _('VLAN ID'));
@@ -511,7 +492,7 @@ return baseclass.extend({
 
 		f.head(_('IPv4 Configuration'));
 		f.radios('proto', _('Connection'), r.proto, set.EDITABLE_PROTO.map((p) => [ p, set.PROTO_LABEL[p] ]));
-		/* a static connection may be IPv6 only (a provider's voice VLAN):
+		/* a static connection may be IPv6 only (a provider VLAN):
 		 * then the IPv4 fields may stay empty */
 		const v4opt = (all) => all.v6mode == 'static' && !all.address;
 		f.input('address', _('IP Address'), r.address, { show: stat, validate: (v, all) => set.vIp(v, !v4opt(all)) });
@@ -567,7 +548,7 @@ return baseclass.extend({
 
 		const w = Object.assign({}, v, { macaddr: v.macclone ? v.macaddr : '' });
 
-		[ 'advmode', 'macclone', 'override', 'ponok', 'sqm', 'sqmdown', 'sqmup', 'upnp', 'ddns', 'mtudet' ].forEach((k) => delete w[k]);
+		[ 'advmode', 'macclone', 'override', 'sqm', 'sqmdown', 'sqmup', 'upnp', 'ddns', 'mtudet' ].forEach((k) => delete w[k]);
 		wan.save(n, w, ports);
 		this.saveExtras(name, v, before || this.extras(null, null));
 	},

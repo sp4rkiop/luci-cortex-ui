@@ -238,7 +238,7 @@ return view.extend({
 				E('div', { 'class': 'u-frow' }, [ E('div', { 'class': 'u-flabel' }), E('div', { 'class': 'u-fctl' }, [
 					btn,
 					block ? E('div', { 'class': 'u-fhelp u-ai-block' }, [ block ]) : '',
-					E('div', { 'class': 'u-fhelp' }, [ _('Scanning briefly takes this radio off its channel. Connected devices may pause for a few seconds. A phone call in progress blocks the scan.') ])
+					E('div', { 'class': 'u-fhelp' }, [ _('Scanning briefly takes this radio off its channel. Connected devices may pause for a few seconds. Busy devices block the scan.') ])
 				]) ])
 			])
 		]);
@@ -255,9 +255,6 @@ return view.extend({
 		if (STALE[r.state]) return _('Channel AI is not running yet.');
 		if (busy(r) || (this.pending && this.pending.radio == r.name)) return _('Channel AI is busy with this radio. Wait for it to finish.');
 		if (r.scan?.supported === false) return chanai.error('scan_unsupported');
-		/* the daemon checks the line only before a scan or a switch: an old
-		   reading must not keep the button disabled */
-		if (st.call?.active && (st.updated || 0) - (st.call.t || 0) < 120) return _('A phone call is in progress. Try again after the call.');
 
 		return null;
 	},
@@ -305,7 +302,7 @@ return view.extend({
 		const band = chanai.BAND[r.band] || r.name;
 
 		this.modal(_('Optimize %s now?').format(band), [
-			_('Scanning briefly takes this radio off its channel. Connected devices may pause for a few seconds. A phone call in progress blocks the scan.'),
+			_('Scanning briefly takes this radio off its channel. Connected devices may pause for a few seconds. Busy devices block the scan.'),
 			force ? E('div', {}, [ E('br'), _('Devices on this radio are busy. Scanning now may interrupt them.') ]) : ''
 		], force ? _('Scan Anyway') : _('Scan Now'), () => this.send(r.name, 'optimize', chanai.optimize(r.name, force)), !!force);
 	},
@@ -432,7 +429,7 @@ return view.extend({
 			help: _('Off: a move lasts until WiFi restarts. On: a radio with a fixed channel keeps the new one (a radio on Auto stays on Auto). Written to flash at most once every 10 minutes.') });
 		f.check('overlap_2g', _('Overlapping 2.4 GHz Channels'), !!c.overlap_2g, _('Also use 2.4 GHz channels between %s').format(std), { show: (v) => v.enabled,
 			help: _('Off: on 2.4 GHz Channel AI uses only %s (those left on in the channel plan), which do not overlap. Leaving channels out never widens this.').format(std) });
-		f.text(_('Skip While Busy'), lock(_('Always on: Channel AI waits while a phone call is active or devices are busy, also before switching back.')));
+		f.text(_('Skip While Busy'), lock(_('Always on: Channel AI waits while devices are busy, also before switching back.')));
 		f.text(_('DFS Channels'), lock(c.dfs_locked ? _('Off: not offered on this firmware.') : _('Off')));
 		f.fold();
 		f.input('min_gain', _('Minimum Improvement (%)'), p100(c.min_gain), { adv: true, validate: intIn('min_gain', 100),

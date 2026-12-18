@@ -1,9 +1,8 @@
 # cortex-chanai: Channel AI for Cortex
 
 Channel AI picks a quieter channel for each Wi-Fi radio and moves the radio
-there. It copies the behaviour of UniFi's Channel AI from its public
-documentation (plan, then summary, then Apply; a nightly run; a channel plan;
-DFS gating). It uses no UniFi text, code or assets.
+there. It uses a channel plan, proposes a change, then applies it (on
+request or in a nightly run), and gates DFS channels on radar detection.
 
 On a single router it chooses one channel per radio. It does nothing while a
 radio is disabled.
@@ -14,8 +13,7 @@ radio is disabled.
   power. Every candidate has the width the radio is running now.
 - It moves a radio only with a channel switch announcement (CSA) on the
   running interface: `ubus call hostapd switch_channel`, with `csa_count` 10.
-  It never restarts hostapd, netifd or Wi-Fi, and never touches econet_eth or
-  the PPE.
+  It never restarts hostapd, netifd or Wi-Fi, and touches no other service.
 - It works out the allowed channels at runtime from the phy, so it stays
   correct on other hardware:
   - channels that are enabled in the nl80211 frequency list, with their
@@ -23,25 +21,20 @@ radio is disabled.
     `no_160mhz`);
   - DFS only when the phy reports `radar_detect_widths` for the width (from
     the nl80211 interface combinations), the regulatory domain has a DFS
-    region, and the user opts in. On the G-2425G's MT7663 the driver reports
-    no radar widths and the IN regdb entry is DFS-UNSET, so DFS channels are
-    never used;
+    region, and the user opts in. Without radar widths, or with a DFS-UNSET
+    regdb entry, DFS channels are never used;
   - under country IN, no block above 5875 MHz, so never 160 MHz at centre 163;
-  - the user's channel plan (see below).
-
-  On the G-2425G 5 GHz radio at 80 MHz this leaves 36-48 and 149-161. At
-  20 MHz, 165 is also allowed.
+  - the user's channel plan (see below), e.g. at 80 MHz under IN only the
+    blocks below 5875 MHz, with the band edge respected.
 - 2.4 GHz uses only 1, 6 and 11 (those left on in the channel plan), which do
   not overlap. Leaving channels out only narrows that choice: a plan of 1-11
   still means 1, 6 and 11. Overlapping channels are used only when the user
   turns on `overlap_2g`, or leaves none of 1, 6 and 11 on in the plan.
 - Off-channel scans need the phy to support scanning from a beaconing AP
   (`NL80211_FEATURE_AP_SCAN`). mac80211 refuses the scan otherwise
-  (`EOPNOTSUPP`). On MT7663 (mt7615) without scan-offload firmware mac80211
-  leaves that feature out, because the driver drops `hw_scan` only after it
-  registers. openwrt-patches/0040 adds mt76 patch 105, which sets the feature
-  where the driver drops `hw_scan`. Without the patch, or on any other radio
-  that refuses, Channel AI reports `scan.supported: false` and stops trying:
+  (`EOPNOTSUPP`). Some drivers leave that feature out (for example when the
+  driver cannot `hw_scan`). Without it, or on any other radio that refuses,
+  Channel AI reports `scan.supported: false` and stops trying:
   - no nightly scan is attempted;
   - "Optimize now" is refused with `scan_unsupported`;
   - a refusal is logged once, in RAM only, and causes no flash write.
@@ -49,11 +42,7 @@ radio is disabled.
   or after "Optimize now". The rest of the time it reads the survey of the
   current channel once a minute, in-process, through the nl80211 module. It
   forks nothing per sample.
-- It waits while the phone line is in use. A run or a move goes ahead only
-  when `asterisk -rx 'core show channels count'` reports no active channel and
-  no active call, the same check g2425g-voice uses. Even a forced request is
-  refused during a call.
-- It also waits while Wi-Fi clients are busy:
+- It waits while Wi-Fi clients are busy:
   - any station moved more than `busy_bytes` (default 1 MB) in the last
     minute;
   - any station has had steady two-way traffic of more than 150 KB a minute
@@ -77,12 +66,10 @@ radio is disabled.
     radio must still be sending (the survey's transmit time grows).
 
   If a check fails, it switches back to the previous channel by CSA and logs
-  a rollback. The switch-back follows the same rules as any switch:
-  - while a phone call is active it waits, for as long as the call lasts,
-    retrying every 30 s (job stage `rollback_pending`, `reason`
-    `call_active`, and a `move` / `deferred` history event);
-  - while devices are busy or look like they are on a WiFi call, it waits
-    for at most 30 minutes.
+  a rollback. The switch-back follows the same rules as any switch: while
+  devices are busy or look like they are on a WiFi call, it waits for at most
+  30 minutes, retrying every 30 s (job stage `rollback_pending`, and a `move`
+  / `deferred` history event).
 - Flash writes are rate-limited:
   - history is kept in RAM;
   - it is copied to `/etc/cortex/chanai-history.jsonl` at most once per run:
@@ -222,21 +209,20 @@ radio that is up with `state` `stopped` or `off`, with no `plan`, `job` or
   overlap_2g, busy_bytes, max_stations,
   tz_offset: 19800,                        // router time, seconds east of UTC
   window: { start: "03:00", end: "05:00", slot: "03:41" },
-  call: { active, known, t } | null,       // last phone-line check
   last_flash: t | null,
   radios: [ {
     name, band: "2g"|"5g", up, enabled_ai,
     state: "disabled" | "excluded" | "idle" | "deferred" | "scanning" |
            "confirming" | "proposed" | "applying" | "checking" | "rollback" |
            "off" | "stopped",      // set by rpcd: Channel AI off / daemon not running
-    reason: null | "call_active" | "clients_busy" | "possible_call" |
+    reason: null | "clients_busy" | "possible_call" |
             "many_clients" | "daily_limit",
     ifname, phy, channel, freq, width, center_freq1,
     htmode, uci_channel ("auto" | "36" ...), country ("IN"),
     dfs: { available, capable?, reason: null | "no_radar_detection" |
            "width_not_covered" | "dfs_region_unset" | "off" },
     dfs_region: "unset" | "fcc" | "etsi" | "jp",
-    radar_widths: [ MHz... ],                 // [] on MT7663
+    radar_widths: [ MHz... ],                 // empty when the phy reports none
     phy_name: "phy1",                         // also while the radio is off
     band_default: bool | null,                // 2.4 GHz: the 1/6/11 rule applies
     scan: null | { supported: true | false | null, reason: null |
@@ -296,7 +282,7 @@ Returns `{ range, events: [ newest first ] }`. Each event is
 | type | result | meaning |
 |---|---|---|
 | `scan` | `no_change`, `proposed`, `deferred`, `skipped`, `failed`, `dismissed` | an optimisation run |
-| `move` | `ok`, `rolled_back`, `failed`, `skipped`, `deferred` | a channel change by Channel AI; `deferred` is a switch-back that waits (call or busy devices) |
+| `move` | `ok`, `rolled_back`, `failed`, `skipped`, `deferred` | a channel change by Channel AI; `deferred` is a switch-back that waits for busy devices |
 | `radar` | `detected` or `ok` | a radar event, or a move made by hostapd because of radar |
 | `external` | `ok` | the channel changed outside Channel AI |
 
@@ -314,7 +300,7 @@ A rollback is logged as two events:
   survey_interval,
   radios: { radio0: { enabled, band, up, dfs, width160 }, ... },
   dfs: false, dfs_locked: true,            // no opt-in offered on this firmware
-  defer_on_call: true, defer_on_busy: true, // always on: show as locked info
+  defer_on_busy: true,                     // always on: show as locked info
   slot: "03:41" | null, window_minutes: 120 }
 ```
 
@@ -342,14 +328,10 @@ Before queueing, rpcd checks that:
 - the radio exists, is up and is included;
 - Channel AI is on and the daemon is running;
 - no run or move is in progress;
-- the radio can scan (`scan.supported` is not false);
-- the daemon did not see an active call in the last two minutes
-  (`status.call`).
+- the radio can scan (`scan.supported` is not false).
 
-rpcd forks nothing: a slow asterisk would stall every call rpcd serves. The
-daemon checks the phone line itself right before any scan or switch, and a
-refusal shows up as `radio.last_request.error` `call_active`. Busy clients refuse the run unless `force` is
-true. Show the UI warning before calling this.
+Busy clients refuse the run unless `force` is true. Show the UI warning
+before calling this.
 
 It returns `{ ok: true, queued: true, id }`.
 
@@ -360,7 +342,7 @@ expired: a manual plan lasts 2 h, a nightly one that waits for the user
 24 h. The radio must also still be on the channel the plan started
 from. The daemon then switches, and status shows `state` as `applying`,
 then `checking` until +5 min, then `idle`. The history records the result.
-It is refused during a call; busy clients are allowed only with `force`.
+Busy clients are allowed only with `force`.
 
 It returns `{ ok: true, queued: true, id }`.
 
@@ -398,7 +380,6 @@ the neighbours from the last scan (RAM only), strongest first, at most 64.
 | `radio_down` | the radio is down |
 | `radio_excluded` | the radio is excluded from Channel AI |
 | `busy` | a run or move is already in progress |
-| `call_active` | a phone call is in progress |
 | `clients_busy` | a station moved more than `busy_bytes` in the last minute |
 | `possible_call` | a station's steady two-way traffic looks like a call |
 | `no_plan` | there is no proposal with that id |
@@ -451,15 +432,14 @@ width is scored as:
 - **radar** counts radar events on the channel, decaying over 7 days. It
   only applies when DFS is usable.
 
-The weights are starting values, to be tuned from box data. UniFi does not
-publish its own weights.
+The weights are starting values, to be tuned from box data.
 
 ## Tests
 
 `tests/run.sh` runs on the build host with the OpenWrt host ucode. No router
 is needed. It runs in three stages:
 1. **`test.uc`**: the channel arithmetic, the allowed set (on fixture phys:
-   MT7663 under IN, a DFS-capable phy, 2.4 GHz, and a phy that claims
+   a radio under IN, a DFS-capable phy, 2.4 GHz, and one that claims
    149-177), the scorer and planner, and the engine end to end on a fake
    router with a clock.
 2. **`glue.uc`**: `sys.uc` and the rpcd plugin against stub nl80211, ubus,
@@ -473,9 +453,9 @@ The engine tests check:
 - the channel plan is honoured;
 - hysteresis;
 - one automatic move per 24 h;
-- deferral on an active call and on busy clients;
-- rollback when a post-check fails, and a switch-back that waits for a
-  phone call (no channel switch until the call count is 0);
+- deferral on busy clients;
+- rollback when a post-check fails, and a switch-back that waits for busy
+  devices;
 - one history write per run, after the run, and the flash write spacing;
 - a radio that cannot scan (`ap_scan` false, or a scan refused with
   `EOPNOTSUPP`): no scan, no flash write, `scan_unsupported`;
@@ -499,13 +479,12 @@ in `reboot -f`:
    and the flash writes.
 2. Check that no hostapd subscriber exists:
    `ubus -v list hostapd.*` shows no subscriber.
-3. Scan path on the MT7663 (phy1), on a temporary AP vif:
-   - `iw phy phy1 info | grep -i 'AP scan'`, or the `ap_scan` field of the
-     daemon's phy readout: it must be true with mt76 patch 105;
+3. Scan path on a test radio, on a temporary AP vif:
+   - `iw phy <phy> info | grep -i 'AP scan'`, or the `ap_scan` field of the
+     daemon's phy readout;
    - `iw dev <tmp-ap> scan ap-force` succeeds and returns BSSes;
    - "Optimize now" ends in `proposed` or `no_change`, never `scan_failed`;
    - without the patch: status shows `scan.supported: false` and no nightly
      scan or flash write happens.
-4. Apply a CSA with clients attached. Force a rollback, once with a live
-   asterisk call in progress: no channel switch may happen until the call
-   ends.
+4. Apply a CSA with clients attached and check the post-checks; force a
+   rollback while clients are busy and check that the switch-back waits.

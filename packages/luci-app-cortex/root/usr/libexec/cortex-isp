@@ -11,8 +11,7 @@
 // to /tmp/cortex/isp.json; the address and location in the answer are
 // dropped here and never stored. Started in the background by the rpcd
 // object cortex.isp, never more than once at a time. The file names and
-// the rules around them are in /usr/share/ucode/cortex/isp.uc: the
-// firmware's voice generator reads these files, so they are a contract.
+// the rules around them are in /usr/share/ucode/cortex/isp.uc.
 //
 // usage: cortex-isp <key> [<device> 4|6]
 //   key: what the result belongs to (see cortex-isp.uc). With a device: ask

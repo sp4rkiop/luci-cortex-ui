@@ -1,5 +1,5 @@
-// cortex.latency: internet latency to a few well-known hosts (UniFi's
-// "Internet" latency strip: Google, Microsoft, Cloudflare by default).
+// cortex.latency: internet latency to a few well-known hosts
+// (Google, Microsoft, Cloudflare by default).
 //
 // Each probe cycle resolves a target once (DNS time is not counted), then
 // sends ICMP echoes; a target that answers none (microsoft.com drops ICMP)

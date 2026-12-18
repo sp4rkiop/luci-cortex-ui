@@ -5,7 +5,7 @@
 'require cortex.data as data';
 
 /*
- * Time-series area chart for every Cortex graph, interactive like UniFi's:
+ * Time-series area chart for every Cortex graph:
  *
  *  - hover, tap or drag: a dashed crosshair snapped to the nearest sample,
  *    a dot on each series and a tooltip (local time, then each series with
@@ -473,7 +473,7 @@ return baseclass.extend({
 		const top = Math.max(1, ...live.flatMap((r) => [ r[1] || 0, r[2] || 0 ]));
 		const px = (t) => (t - t0) / span * 100;
 
-		/* upload behind, download in front, as on UniFi; a null value is no
+		/* upload behind, download in front; a null value is no
 		   point (a speed test's upload before it starts) */
 		this.sparkPaint(el, [ 2, 1 ].map((k) => [ k == 1 ? 'down' : 'up', live.filter((r) => r[k] != null).map((r) => [ px(r[0]), 47 - r[k] / top * 40 ]) ]));
 		el.cxSpark.at = now;
@@ -481,7 +481,7 @@ return baseclass.extend({
 	},
 
 	/* the sparkline's paths: [ [ class, [ [x, y], ... ] ], ... ] in its 100 x 48 viewBox,
-	   drawn as steps (each value held until the next sample), as UniFi does */
+	   drawn as steps (each value held until the next sample) */
 	sparkPaint(el, series) {
 		/* filled to the bottom with a gradient per series (made once per
 		   sparkline, outside the group that scrolls) */

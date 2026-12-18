@@ -9,10 +9,10 @@
 'require cortex.fw as fw';
 
 /*
- * Settings > Policy Engine > Policy Table (UniFi Network 11.1): every
+ * Settings > Policy Engine > Policy Table: every
  * policy in one table: firewall rules (and, with View Default Policies,
  * the zone verdicts and masquerading), port forwards, NAT rules, DNS
- * records, policy-based routes and static routes, with 11.1's filter
+ * records, policy-based routes and static routes, with a filter
  * column (Policy Type, Action, Protocols, Source, Destination, Interface).
  * Firewall rules, port forwards and DNS records open their editors in the
  * drawer; edits are staged as UCI. Replaces Firewall & Security

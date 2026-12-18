@@ -2,9 +2,7 @@
 // cortex.isp (rpcd/ucode/cortex-isp.uc) and the helper that does the
 // lookup (/usr/libexec/cortex-isp).
 //
-// Cache layout. This is a contract: the firmware's voice generator
-// (g2425g-voice, voice-generate.uc) reads these files to choose codecs by
-// provider, so the names and the JSON fields (asn, name) stay as they are.
+// Cache layout (the names and the JSON fields (asn, name) are a contract):
 //   /tmp/cortex/isp.json              the uplink's answer
 //   /tmp/cortex/isp-<device>.json     another WAN's, looked up through it
 //   .running next to each: a lookup is under way (marker, removed at the end)

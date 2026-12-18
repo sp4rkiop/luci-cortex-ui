@@ -4,8 +4,7 @@
 // scan, and radar / channel-switch events from an nl80211 listener) and
 // ubus (network.wireless, hostapd get_status). It subscribes to no hostapd
 // object: a subscriber makes hostapd send a notification for every probe
-// request. The only fork is the asterisk call count, and only when a run
-// or a move is about to start, never per sample. The only things it
+// request. No child processes are forked. The only things it
 // changes:
 //  - "ubus call hostapd switch_channel" (hostapd.uc), a CSA on the running
 //    interface: args { phy, frequency, center_freq1, center_freq2,
@@ -67,13 +66,6 @@ export function read_json(path) {
 export function seed() {
 	return router_seed();
 };
-
-/* The Asterisk binary: its fixed install path, the one g2425g-voice's
- * voice.uc also names as ASTERISK_BIN. cortex-chanai cannot import that:
- * g2425g-voice is not a dependency and ships in the firmware repo, not
- * this feed, and ucode's require() cannot load an ES module (one that
- * uses export), so a guarded require would always fall back to this. */
-const ASTERISK_BIN = '/usr/sbin/asterisk';
 
 /* JSON-lines history file -> array (same format as cortex-speedtest's) */
 export function history_read(path) {
@@ -371,18 +363,6 @@ export function create(opts) {
 			}
 
 			return { ok: true, bss: bss };
-		},
-
-		calls: function() {
-			if (!fs.access(ASTERISK_BIN, 'x'))
-				return ai.parse_calls(null);
-
-			const p = fs.popen(`${ASTERISK_BIN} -rx 'core show channels count' 2>&1`);
-			const out = p ? p.read('all') : '';
-
-			p?.close();
-
-			return ai.parse_calls(out ?? '');
 		},
 
 		csa: function(r, args) {

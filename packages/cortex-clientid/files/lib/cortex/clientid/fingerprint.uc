@@ -1,15 +1,15 @@
-// Device fingerprints in the UniFi Network format: map a client to a
-// device id of Ubiquiti's public device list, so a browser can show the
-// product image from static.ui.com the way the UniFi Network app does.
+// Device fingerprints in the public device-list format: map a client to a
+// device id of the public list, so a browser can show the product image
+// from static.ui.com.
 //
 // Nothing of that list ships with the firmware. The collector downloads it
-// (at most once a day, into /tmp) from Ubiquiti's own URL; build() turns
+// (at most once a day, into /tmp) from its public URL; build() turns
 // it into a compact index there, and match() runs in a short-lived child
 // process (it costs a few MB and about a second), so the daemon itself
 // only keeps the answers. Icons are loaded by the browser straight from
-// Ubiquiti's server; the router never fetches them.
+// the image server; the router never fetches them.
 //
-// Format of devicelist.json (source 0 of the UniFi app):
+// Format of devicelist.json:
 //   { dev_ids: { "<id>": { name, vendor_id, family_id, dev_type_id, ... } },
 //     vendor_ids: { "<id>": "<name>" }, family_ids: {...}, dev_type_ids: {...} }
 // Icons: https://static.ui.com/fingerprint/0/<dev_id>_<n>x<n>.png and
@@ -79,7 +79,7 @@ function vendor_tokens(name) {
 
 /* ------------------------------------------------------------ classes */
 
-// UniFi family / device type name -> class group, first hit wins.
+// Device-list family / device type name -> class group, first hit wins.
 const FAMILY = [
 	[ [ 'voip', 'video phone', 'video conferencing' ], 'iot' ],
 	[ [ 'watch', 'wearable' ], 'watch' ],
@@ -684,7 +684,7 @@ export function match(db, q) {
 			return result(db, c, 'generic');
 	}
 
-	/* the brand's logo, as the UniFi app shows for a known vendor */
+	/* the brand's logo for a known vendor */
 	if (vid && vid != '1')
 		return { dev_id: null, dev_name: null, dev_vendor_id: +vid, dev_vendor: db.vendors[vid] ?? null, dev_match: 'vendor' };
 
@@ -713,7 +713,7 @@ export function load_picker(path) {
 	}
 };
 
-// Download the list from Ubiquiti and index it (TLS verified by
+// Download the list and index it (TLS verified by
 // uclient-fetch against the system CA store). Returns the number of
 // devices, or null.
 export function fetch(dir) {

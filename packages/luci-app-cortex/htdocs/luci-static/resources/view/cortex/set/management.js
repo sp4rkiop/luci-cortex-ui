@@ -6,13 +6,12 @@
 'require rpc';
 'require cortex.data as data';
 'require cortex.set as set';
-'require cortex.slot as slot';
 'require cortex.brand as brand';
 
 /*
- * Settings > Management (11.1 layout): memory, one staged form (name, time
+ * Settings > Management: memory, one staged form (name, time
  * zone, country, language, NTP, SSH), backups, Advanced and Controls
- * (slots, restart).
+ * (restart).
  * Old System links (#password, #backups, ...) land on their section.
  * Licensed to the public under the Apache License 2.0.
  */
@@ -23,15 +22,14 @@ const callIspSet = rpc.declare({ object: 'cortex.isp', method: 'set_settings', p
 
 return view.extend({
 	load() {
-		return Promise.all([ set.useStyles(), set.loadOpt([ 'system', 'luci', 'dropbear', 'wireless' ]), set.timezones(), slot.status(), data.deviceIcons(),
+		return Promise.all([ set.useStyles(), set.loadOpt([ 'system', 'luci', 'dropbear', 'wireless' ]), set.timezones(), data.deviceIcons(),
 			null, set.countries(), null, data.info(), data.board(), data.isp({}) ]);
 	},
 
-	render([ , , zones, st, devIcons, , cl, , info, board, isp ]) {
+	render([ , , zones, devIcons, , cl, , info, board, isp ]) {
 		this.zones = zones || {};
 		this.devIcons = devIcons;
 		this.ispOn = isp?.enabled !== false;
-		this.slot = st;
 		this.info = info || {};
 		this.board = board || {};
 		this.countries = cl || [];
@@ -255,10 +253,10 @@ return view.extend({
 		af.radios('mode', _('Theme'), mode, [ [ 'light', _('Light') ], [ 'dark', _('Dark') ], [ 'auto', _('System') ] ],
 			{ helpPopover: true, help: _('Saved in this browser.') });
 		af.check('devIcons', _('Device icons from ui.com'), this.devIcons, _('Show product pictures of clients'), {
-			help: _('Client pictures are loaded by the browser from Ubiquiti\'s server (static.ui.com); the router downloads Ubiquiti\'s device list once a day to match clients. Off: the built-in icons only, nothing is fetched.')
+			help: _('Client pictures are loaded by the browser from static.ui.com; the router downloads the device list once a day to match clients. Off: the built-in icons only, nothing is fetched.')
 		});
 		af.check('ispOn', _('ISP lookup'), this.ispOn, _('Show the name and logo of your Internet provider'), {
-			help: _('The router asks Cloudflare (speed.cloudflare.com) once a day, and when the Internet connection changes, for the AS number of its public address, and names it from a built-in list of Indian providers. The browser loads the logo from Ubiquiti\'s server (static.ui.com). Off: nothing is fetched.')
+			help: _('The router asks Cloudflare (speed.cloudflare.com) once a day, and when the Internet connection changes, for the AS number of its public address, and names it from a built-in list of Indian providers. The browser loads the logo from static.ui.com. Off: nothing is fetched.')
 		});
 		af.text(_('Custom Logo'), brand.control(), { help: _('Shown in the header and on the login page. %s, up to %d KB; SVGs with scripts or external links are refused. Kept over firmware upgrades.')
 			.format(brand.LOGO_TYPES.map((t) => t.toUpperCase()).join(_(' or ')), brand.LOGO_MAX / 1024) });
@@ -278,7 +276,7 @@ return view.extend({
 		];
 	},
 
-	/* firmware slots and a restart with a confirmation */
+	/* a restart with a confirmation */
 	controls() {
 		const reboot = (ev) => {
 			const opener = ev.currentTarget;
@@ -303,7 +301,6 @@ return view.extend({
 		};
 
 		return [
-			this.slot ? set.box(_('Firmware slots'), 'hard-drive', slot.card(this.slot, (s) => { this.slot = s; this.draw(); })) : '',
 			this.row(_('Restart'), E('button', { 'type': 'button', 'class': 'btn u-danger', 'click': reboot }, [ data.icon('power'), ' ', _('Restart') ]))
 		];
 	},

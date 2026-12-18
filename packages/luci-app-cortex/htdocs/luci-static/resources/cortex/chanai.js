@@ -64,7 +64,6 @@ const STATE = {
 
 /* why a run or a move is waiting */
 const REASON = {
-	call_active: _('a phone call is in progress'),
 	clients_busy: _('devices on this radio are busy'),
 	possible_call: _('a device looks like it is on a WiFi call'),
 	many_clients: _('many devices are connected'),
@@ -79,7 +78,6 @@ const ERROR = {
 	radio_down: _('This radio is off.'),
 	radio_excluded: _('This radio is left out of Channel AI.'),
 	busy: _('Channel AI is already working on this radio. Try again when it has finished.'),
-	call_active: _('A phone call is in progress. Try again after the call.'),
 	clients_busy: _('Devices on this radio are busy right now (one moved more than %s in the last minute).'),
 	possible_call: _('A device on this radio looks like it is on a WiFi call.'),
 	no_plan: _('This proposal is no longer available.'),
@@ -95,7 +93,7 @@ const ERROR = {
 	unavailable: _('Channel AI did not answer.')
 };
 
-/* busy clients can be overridden with force; a phone call never */
+/* busy clients can be overridden with force */
 const FORCEABLE = { clients_busy: 1, possible_call: 1 };
 
 const TRIGGER = { nightly: _('Nightly'), manual: _('Optimize Now'), radar: _('Radar'), rollback: _('Rollback'), external: _('Outside Channel AI') };

@@ -241,20 +241,20 @@ return view.extend({
 			children: [ self ]
 		} : null;
 
-		/* a WAN uplink: the router hangs straight off the Internet, over the fibre or the WAN port */
+		/* a WAN uplink: the router hangs straight off the Internet over the WAN port */
 		if (!up && u && u.kind != 'lan')
-			self.link = [ u.kind == 'fibre' ? _('Fibre (GPON)') : _('WAN'), u.proto == 'pppoe' ? 'PPPoE' : '',
+			self.link = [ _('WAN'), u.proto == 'pppoe' ? 'PPPoE' : '',
 				u.vlan ? `VLAN ${u.vlan}` : '' ].filter(Boolean).join(' · ');
 		/* the speed the WAN port linked at, beside the router */
 		if (o.speed && wanPort?.up && wanPort.speed && (!u || u.kind == 'wan' || up))
 			self.speed = sp(wanPort);
 
-		/* the ISP (cortex.isp): its logo from ui.com by AS number, and its
-		   name, in place of the cloud and "Internet" */
+		/* the ISP (cortex.isp): its logo by AS number, and its name, in
+		   place of the cloud and "Internet" */
 		const isp = this.isp?.enabled && this.isp.name ? this.isp : null;
 
 		return { id: 'net', glyph: 'd-cloud', label: isp ? isp.name : _('Internet'), img: data.ispLogo(isp?.asn),
-			sub: u?.kind == 'fibre' ? _('via fibre (GPON)') : u?.kind == 'wan' || (!u && s.wans.length) ? '' : _('via LAN gateway'),
+			sub: u?.kind == 'wan' || (!u && s.wans.length) ? '' : _('via LAN gateway'),
 			children: [ up || self ] };
 	},
 

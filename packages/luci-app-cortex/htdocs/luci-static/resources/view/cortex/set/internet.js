@@ -65,7 +65,7 @@ return view.extend({
 	bridge: () => wan.bridge(),
 
 	/*
-	 * UniFi's Peak Util.: the highest 5-minute throughput of the last day
+	 * the highest 5-minute throughput of the last day
 	 * (collectd's MAX archive of the WAN's device) against the line's
 	 * capacity, download / upload. Capacity: the Smart Queues rates when a
 	 * queue is on for this WAN, else the newest speed test that went out
@@ -123,7 +123,7 @@ return view.extend({
 	 * The ISP of a WAN row: the uplink's from cortex.isp status (the
 	 * dashboard's), another WAN's looked up through its own device
 	 * (cortex.isp wans, filled in when it answers), else that of a WAN on
-	 * the same port (a provider's voice or IPTV VLAN next to its Internet
+	 * the same port (a provider's VLAN next to its Internet
 	 * one, which may not reach the Internet itself).
 	 */
 	ispOf(s, sibling) {

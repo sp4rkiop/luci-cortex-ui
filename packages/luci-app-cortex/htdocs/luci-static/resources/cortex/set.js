@@ -64,7 +64,7 @@ const vIfName = (v) => /^[a-zA-Z0-9_]{1,15}$/.test(v || '') ? null : _('Use 1-15
 const DHCP_DEFAULTS = { start: 100, limit: 150, leasetime: '12h' };
 
 const VLAN_MIN = 1, VLAN_MAX = 4094;
-/* WAN MTU: the TR-069 data model's bounds (g2425g-cwmp) */
+/* WAN MTU bounds */
 const MTU_MIN = 576, MTU_MAX = 9000;
 /* router admin password */
 const ADMIN_PW_MIN = 8;

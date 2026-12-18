@@ -7,7 +7,7 @@
 
 /*
  * The per-radio rows of a device's Settings tab (Devices › router ›
- * Settings › Radios), as UniFi lays them out per band: Channel Width
+ * Settings › Radios), laid out per band: Channel Width
  * chips, Channel, Transmit Power (Auto / High / Medium / Low / Custom /
  * Disabled) and Minimum RSSI. The same limits as the WiFi radio editor:
  * widths from iwinfo, 160 MHz and DFS channels only when Channel AI's phy
@@ -21,7 +21,7 @@ const widthOf = (htmode) => (/(\d+)$/.exec(htmode || '') || [])[1];
 const on = (v) => v == '1' || v === true;
 
 /* hostapd rejects association below this (rssi_reject_assoc_rssi); the
-   UniFi default when the box is ticked */
+   default when the box is ticked */
 const RSSI_DEF = -80;
 
 /* Transmit power presets, as steps below the radio's maximum from

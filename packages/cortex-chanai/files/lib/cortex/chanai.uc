@@ -2,7 +2,7 @@
 //
 // Channel arithmetic, the allowed-channel set of a radio, the scorer, the
 // planner and the small policy checks (hysteresis, one automatic move per
-// day, phone line, busy clients, nightly window). Nothing here touches the
+// day, busy clients, nightly window). Nothing here touches the
 // system: the engine (cortex.chanai.engine) feeds it what the phy, the
 // survey and the scan report, so all of it runs in host tests.
 //
@@ -27,7 +27,7 @@ export function parse_time(t) {
 	return st.parse_time(t);
 };
 
-/* scorer weights (lower cost is better); starting values, not UniFi's */
+/* scorer weights (lower cost is better); starting values */
 export const W_EXT = 0.45, W_NEIGH = 0.25, W_NOISE = 0.15, W_CAP = 0.10, W_RADAR = 0.05;
 
 export const DEFAULTS = {
@@ -820,31 +820,6 @@ export function confirm_samples(input, pl, samples) {
 /* ---------------------------------------------------------------------
  * policy
  * ------------------------------------------------------------------ */
-
-/*
- * "asterisk -rx 'core show channels count'" -> { active, known }.
- * Busy when it reports any active channel or call. No asterisk, or one
- * that is not running, means no phone call is possible. Anything else
- * unreadable counts as busy, to be safe.
- */
-export function parse_calls(text, rc) {
-	if (text == null)
-		return { active: false, known: true, calls: 0, why: 'no asterisk' };
-
-	const ch = match(text, /([0-9]+) active channels?/);
-	const ca = match(text, /([0-9]+) active calls?/);
-
-	if (ch || ca) {
-		const n = max(ch ? +ch[1] : 0, ca ? +ca[1] : 0);
-
-		return { active: n > 0, known: true, calls: n };
-	}
-
-	if (match(text, /Unable to connect|No such file|not found/i))
-		return { active: false, known: true, calls: 0, why: 'asterisk not running' };
-
-	return { active: true, known: false, calls: null, why: 'unreadable' };
-};
 
 /*
  * Are the radio's clients busy? stations: [{ rx, tx }] byte deltas per

@@ -10,10 +10,8 @@
  * Settings > Policy Engine > Objects: named groups of devices (MAC
  * addresses), IP addresses or networks, kept as fw4 ipset sections. A
  * firewall policy (Zones, Policy Table) can match one object as its source
- * or destination. UniFi 11.1's Object Manager goes further: per-object
- * Secure / Route / QoS intents that create policies and routes by
- * themselves, client groups, apps, domains, regions and schedules. fw4
- * and OpenWrt have no such layer, so this page keeps the groups only.
+ * or destination. OpenWrt's fw4 has no per-object intents, so this page
+ * keeps the groups only.
  * Licensed to the public under the Apache License 2.0.
  */
 
@@ -65,8 +63,7 @@ return view.extend({
 					[ _('Status'), (s) => set.status(s.enabled != '0') ]
 				], sets, (s) => this.edit(s), _('No objects yet.')),
 				set.links([ [ _('Create New Object'), () => this.edit(null) ], [ _('Policy Table'), L.url('admin/settings/policy/table') ] ])
-			]),
-			set.box(_('Compared with UniFi'), 'info', set.info(_('UniFi\'s Object Manager also attaches intents to an object (block or allow the Internet, route through a WAN or VPN, limit or prioritise traffic, schedules) and creates the policies and routes by itself; it can also group clients, apps, domains and regions. OpenWrt has no such layer: create the policies and routes yourself and match the object in them.')))
+			])
 		]);
 	},
 

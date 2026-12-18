@@ -1,5 +1,5 @@
 #
-# cortex-chanai: Channel AI for the Cortex LuCI UI (UniFi-style channel
+# cortex-chanai: Channel AI for the Cortex LuCI UI (automatic Wi-Fi channel
 # optimisation for a single router).
 #
 # A ucode daemon (procd, nice 10) samples the current channel of each
@@ -15,7 +15,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cortex-chanai
 PKG_VERSION:=1.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Ankur Pandey <ankurpandeyvns@gmail.com>
 
@@ -34,7 +34,7 @@ define Package/cortex-chanai/description
  Picks a quieter channel for each Wi-Fi radio from a passive per-minute
  survey of the current channel and a short off-channel scan in the
  nightly window (or on demand), and moves the radio there by channel
- switch announcement. Defers while the phone line is in use or Wi-Fi
+ switch announcement. Defers while Wi-Fi
  clients are busy, checks the result and rolls back. Served by the rpcd
  object cortex.chanai. Uses the schedule helpers of cortex-speedtest and
  the per-router seed of cortex-common.

@@ -8,7 +8,7 @@
 
 /*
  * Settings > Policy Engine > Zones: a diagram of the zones, the fw4 zones
- * with UniFi-style names, the zone matrix (source x destination, with the
+ * with readable names, the zone matrix (source x destination, with the
  * router as "Gateway") and the policies of the selected pair. Edits are
  * staged as UCI changes. Licensed to the public under the Apache License 2.0.
  */

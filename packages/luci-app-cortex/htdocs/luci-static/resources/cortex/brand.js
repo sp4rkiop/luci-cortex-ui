@@ -23,9 +23,6 @@ const LOGO_TYPES = [ 'svg', 'png' ];
 const CUSTOM_DIR = 'cortex-custom';
 const DIR = L.resource(`../${CUSTOM_DIR}`);
 const SHIPPED = L.resource('../cortex/brand-logo.svg');
-/* boards the login page's product photo shows (sysauth.ut keeps the same
-   pattern; tests/brand checks they match) */
-const PHOTO_MODEL = /G-2425G/;
 const MIME = { svg: 'image/svg+xml', png: 'image/png' };
 
 function b64(buf) {
@@ -42,7 +39,6 @@ return baseclass.extend({
 	LOGO_MAX: LOGO_MAX,
 	LOGO_TYPES: LOGO_TYPES,
 	CUSTOM_DIR: CUSTOM_DIR,
-	PHOTO_MODEL: PHOTO_MODEL,
 
 	/* the control for a set.Form text row */
 	control() {

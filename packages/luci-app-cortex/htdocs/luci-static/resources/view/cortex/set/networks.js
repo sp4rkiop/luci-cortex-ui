@@ -121,7 +121,7 @@ return view.extend({
 		dom.content(this.root, [
 			set.box(null, null, set.table([
 				[ _('Name'), (s) => E('span', {}, [ set.status(this.live[s['.name']]?.up, label(s['.name'])) ]), 'u-nwc-n' ],
-				/* UniFi shows the VLAN ID column once a second VLAN exists */
+				/* the VLAN ID column appears once a second VLAN exists */
 				vids ? [ _('VLAN ID'), (s) => { const v = vm.vidOfNet(s['.name']); return v != null ? E('span', { 'class': 'u-vid' }, [ String(v) ]) : null; }, 'u-nwc-v' ] : null,
 				[ _('Router'), () => host, 'u-nwc-r' ],
 				[ _('Subnet'), (s) => this.sub(s)?.cidr || this.tail(s, 4), 'u-nwc-s' ],
@@ -310,7 +310,7 @@ return view.extend({
 			helpPopover: true, help: _('Prefix Delegation assigns part of an IPv6 prefix delegated to this router to the network. Share LAN /64 gives the network addresses from the LAN\'s prefix when the ISP delegates a single /64: the router answers neighbour discovery for the hosts on each side (NDP proxy).') });
 		f.select('v6size', _('IPv6 Prefix Size'), s?.ip6assign || '64', [ 64, 63, 62, 60, 56 ].map((x) => [ String(x), `/${x}` ]), { show: (v) => v.v6 == 'pd' });
 
-		/* UniFi: Prefix Delegation Interface + Prefix Delegation ID */
+		/* Prefix Delegation Interface + Prefix Delegation ID */
 		const pds = this.pdSources();
 		f.select('v6class', _('Prefix Delegation Interface'), s?.ip6class ? L.toArray(s.ip6class)[0] : '', [ [ '', _('Any') ] ].concat(pds.map((x) => [ x.name, x.label ])), {
 			show: (v) => v.v6 == 'pd', helpPopover: true,

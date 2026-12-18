@@ -156,7 +156,7 @@
 
 	const url = (p) => dispatcher.build_url(p);
 
-	/* The application frame. 'classic' is the UniFi Network 10.6 frame: a
+	/* The application frame. 'classic' is the current frame: a
 	   50 px header holding a 50x50 application tile and a quiet app label,
 	   and the 50 px icon rail. Pages never test this; a later 'console'
 	   frame (11.x portal header) only needs its own branch below and its

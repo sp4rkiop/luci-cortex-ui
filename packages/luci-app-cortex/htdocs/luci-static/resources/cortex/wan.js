@@ -354,7 +354,7 @@ return baseclass.extend({
 		}
 
 		if (v.proto == 'static') {
-			/* IPv4 may be left empty when IPv6 is static (an IPv6-only voice VLAN) */
+			/* IPv4 may be left empty when IPv6 is static (an IPv6-only connection) */
 			if (ch('address', 'netmask')) {
 				put(name, 'ipaddr', v.address || null);
 				put(name, 'netmask', v.address ? v.netmask : null);
@@ -546,7 +546,7 @@ return baseclass.extend({
 
 	/*
 	 * MAC clone. netifd ignores "macaddr" on an interface whose device is a
-	 * VLAN (pon0.4051): it goes on the device's own section, reused or
+	 * VLAN (eth0.4051): it goes on the device's own section, reused or
 	 * created (an 802.1q one for a VLAN). A macaddr left on the interface by
 	 * an older version moves there; a device change takes it along.
 	 */

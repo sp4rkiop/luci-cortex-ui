@@ -6,7 +6,7 @@
 
 /*
  * Internet speed test (package cortex-speedtest, rpcd object
- * cortex.speedtest), as UniFi has it in the throughput section:
+ * cortex.speedtest), in the throughput section:
  *
  * - widget(): for the dashboard console. An "ISP Speed Test" button puts
  *   the throughput row into test mode: live ↓/↑ Mbps in the row, the live

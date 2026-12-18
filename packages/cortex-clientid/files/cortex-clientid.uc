@@ -12,7 +12,7 @@
 // every 10 minutes, only when facts changed).
 //
 // Device images: with "Device icons from ui.com" on (uci cortex.ui
-// device_icons, the default), Ubiquiti's public device list is downloaded
+// device_icons, the default), the public device list is downloaded
 // at most once a day into RUNDIR and each client is matched to one of its
 // devices in a child process (cortex.clientid.fingerprint); the output
 // gets dev_id, dev_name and dev_vendor for the browser's static.ui.com

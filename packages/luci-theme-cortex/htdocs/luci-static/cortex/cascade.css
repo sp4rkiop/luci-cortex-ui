@@ -2473,7 +2473,7 @@ body.cx-blank {
 .u-field { display: flex; flex-direction: column; gap: 4px; color: #b6bbc2; font-size: 11px; line-height: 16px; }
 
 /* ------------------------------------------------------------------ *
- * Phone (<= 768 px), the 10.6 web frame as measured at 412 px: the rail
+ * Phone (<= 768 px), the web frame as measured at 412 px: the rail
  * becomes a 45 px icon strip (32 px items at a 40 px pitch from x=0);
  * filter pages keep their 277 px column at x=0 beside a horizontally
  * scrolling table; settings pages get a 48 px menu button in the

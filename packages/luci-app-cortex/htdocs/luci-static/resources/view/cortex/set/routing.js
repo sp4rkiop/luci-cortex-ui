@@ -9,7 +9,7 @@
 'require cortex.fw as fw';
 
 /*
- * Settings > Policy Engine > Routing Table (UniFi Network 11.1): the routes
+ * Settings > Policy Engine > Routing Table: the routes
  * the kernel holds, read like LuCI's Status › Routing does (ip route show
  * table all; without that, netifd's interface dump), typed Connected,
  * Static, Policy Based or VPN, with filters by type, IP version, interface

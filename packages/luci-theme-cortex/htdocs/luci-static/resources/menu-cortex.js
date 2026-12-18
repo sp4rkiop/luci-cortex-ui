@@ -118,7 +118,7 @@ return baseclass.extend({
 	},
 
 	/*
-	 * Apply progress as a toast, as UniFi shows it: "Applying changes…" with
+	 * Apply progress as a toast: "Applying changes…" with
 	 * a spinner (no rollback countdown), then "Changes applied" with a tick,
 	 * and the page stays visible. Only LuCI's plain progress and success
 	 * notices move to the toast; anything that needs a decision (rollback,
