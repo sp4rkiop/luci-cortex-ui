@@ -45,6 +45,7 @@ const callCerts = rpc.declare({ object: 'cortex.wan', method: 'certs', expect: {
 const LIVE = 500, STREAM = 250, SPAN = 20000;
 /* Internet uptime at least this share of latency probes answered (percent) is healthy */
 const HEALTHY_PCT = 99;
+let sparkSeq = 0;
 
 function chartEmpty(title, text) {
 	return E('div', { 'class': 'u-cgrid' }, [
@@ -75,28 +76,32 @@ function uplinkDev(s) {
 	return null;
 }
 
-/* a sparkline of the last samples: line and area, with a dot on the newest;
-   hidden until there are two samples to join */
+/* a full-width sparkline of the last samples: line and gradient area, like
+   the live throughput chart above; hidden until there are two samples */
 function sparkline(hist, lo) {
 	const a = (hist || []).filter(Number.isFinite);
-	const svg = data.svgEl('svg', { 'viewBox': '0 0 100 28', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' });
-	let dot = null;
+	const svg = data.svgEl('svg', { 'viewBox': '0 0 100 48', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' });
 
 	if (a.length > 1) {
 		let m = 0.001, mn = lo == null ? 0 : lo;
 
 		a.forEach((x) => { if (x > m) m = x; if (lo != null && x < mn) mn = x; });
 
-		const span = m - mn || 1, y = (x) => 26 - (x - mn) / span * 22;
+		const span = m - mn || 1, y = (x) => 47 - (x - mn) / span * 40;
 		const pts = a.map((x, i) => `${(i / (a.length - 1) * 100).toFixed(2)},${y(x).toFixed(1)}`).join(' ');
+		const id = `u-hw-g${++sparkSeq}`, g = data.svgEl('linearGradient', { 'id': id, 'x1': 0, 'y1': 0, 'x2': 0, 'y2': 1 });
 
-		svg.appendChild(data.svgEl('polygon', { 'points': `0,28 ${pts} 100,28` }));
+		g.appendChild(data.svgEl('stop', { 'class': 'u-hw-s0', 'offset': 0 }));
+		g.appendChild(data.svgEl('stop', { 'class': 'u-hw-s1', 'offset': 1 }));
+		const defs = data.svgEl('defs', {});
+		defs.appendChild(g);
+		svg.appendChild(defs);
+		svg.appendChild(data.svgEl('polygon', { 'points': `0,48 ${pts} 100,48`, 'style': `fill:url(#${id})` }));
 		svg.appendChild(data.svgEl('polyline', { 'points': pts }));
-		dot = E('i', { 'style': `top:${(y(a[a.length - 1]) / 28 * 100).toFixed(1)}%` });
 	}
 
 	return E('div', { 'class': 'u-hw-spk', 'data-tip': a.length > 1 ? _('Last %d samples').format(a.length) : null,
-		'style': a.length > 1 ? null : 'visibility:hidden', 'aria-hidden': 'true' }, [ svg, dot || '' ]);
+		'style': a.length > 1 ? null : 'visibility:hidden', 'aria-hidden': 'true' }, [ svg ]);
 }
 
 /* one resource bar: label, value text, filled share; red at 90%, orange at 75% */
@@ -854,13 +859,13 @@ return view.extend({
 				this.latency.bar,
 				this.speed.node
 			]),
+			this.hwCard,
 			s.radios.length ? E('section', { 'class': 'u-box u-console' }, [
 				E('a', { 'class': 'u-kv u-wspeed-h', 'href': L.url('admin/settings/wifi') }, [ E('span', {}, [ _('Default WiFi Speeds') ]),
 					E('span', {}, [ _('Per Radio'), cui.icon('chevron-right') ]) ]),
 				E('div', { 'class': 'u-wspeed-l' }, [ _('Channel Widths (MHz)') ]),
 				...s.radios.map(widths)
 			]) : '',
-			this.hwCard,
 			this.qosCard(),
 			E('button', { 'type': 'button', 'class': 'u-link u-dlink', 'click': () => dashw.customize(this) }, [ _('Dashboard Widgets') ])
 		]);
@@ -870,7 +875,7 @@ return view.extend({
 	},
 
 	/* Router health card in the console column: CPU and memory with
-	   sparklines, then connection tracking, flash storage and RAM disk bars */
+	   full-width sparklines, then connection tracking, flash and RAM disk bars */
 	drawRouterHealth() {
 		const r = this.router;
 
@@ -912,13 +917,11 @@ return view.extend({
 		});
 
 		dom.content(this.hwBody, [ E('div', { 'class': 'u-hw' }, [
-			E('div', { 'class': 'u-hw-duo' }, [
-				stat(_('Processor'), Number.isFinite(r.cpu_pct) ? `${Math.round(r.cpu_pct)}%` : '—',
-					load != null ? `load ${load.toFixed(2)}` : null,
-					_('Load average. Above the number of cores means work is queueing.'), r.cpu_hist, null),
-				stat(_('Memory'), Number.isFinite(r.mem_pct) ? `${Math.round(r.mem_pct)}%` : '—',
-					used != null ? _('%s of %s').format(data.fmtBytes(used), data.fmtBytes(mt)) : null, null, r.mem_hist, 50)
-			]),
+			stat(_('Processor'), Number.isFinite(r.cpu_pct) ? `${Math.round(r.cpu_pct)}%` : '—',
+				load != null ? `load ${load.toFixed(2)}` : null,
+				_('Load average. Above the number of cores means work is queueing.'), r.cpu_hist, null),
+			stat(_('Memory'), Number.isFinite(r.mem_pct) ? `${Math.round(r.mem_pct)}%` : '—',
+				used != null ? _('%s of %s').format(data.fmtBytes(used), data.fmtBytes(mt)) : null, null, r.mem_hist, 50),
 			rows.length ? E('div', { 'class': 'u-hw-bars' }, rows) : ''
 		]) ]);
 	},

@@ -287,7 +287,7 @@ users lose nothing. Easy to reverse.
     MemTotal/MemAvailable, bytes), storage from `fs.statvfs` (`/` flash,
     `/tmp` RAM disk), conntrack count/max and 30-sample CPU/memory histories
     (one sample per GAP=2 s, module state in rpcd). The card is **not** a
-    dashboard widget — it sits in the console column (`.u-dcol`) below
+    dashboard widget — it sits in the console column (`.u-dcol`) above
     Default WiFi Speeds, before the Dashboard Widgets button, and is
     redrawn every 5 s. ACL grants `cortex.health router`. Verified on the
     25.12.6 VM with the built r25 `.apk`: live values and sparklines render
@@ -327,6 +327,17 @@ users lose nothing. Easy to reverse.
     `Services`); `Services` only renders when a package registers an
     `admin/services/*` child, and `Refreshing` is stock LuCI's `poll-start`
     indicator in `luci.js` (also present in the baseline).
+
+23. **Dashboard r28 (2026-12-19, luci-app-cortex r28).** Router health
+    moved above Default WiFi Speeds; Processor/Memory are stacked full-width
+    blue gradient sparklines matching `.u-dspark` (56px, 1px line, .45/.06
+    stops, viewBox 0 0 100 48). `.u-ip6` `max-width` 60% → 100% stops
+    desktop ellipsis without shrinking the full mobile address. The 5 GHz
+    channel strip keeps all 25 bars/highlights but hides alternating labels
+    at ≤640px (`dashw.js` adds `.u-dchan-b5`). Verified on 192.168.1.1 in
+    headless Edge at 1280/1000/641/640/390/360/320px: IPv6 untruncated, no
+    label overlaps, no horizontal overflow, both health graphs drawn, only
+    the pre-existing `cgi-exec` 404 in the console.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 

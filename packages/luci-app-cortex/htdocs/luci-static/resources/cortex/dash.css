@@ -172,22 +172,25 @@
 .u-dchan-s .p i { background: var(--u-green); }
 .u-dchan-s .s i { background: rgba(var(--u-green-rgb), .45); }
 .u-dchan-s span { color: var(--u-t1); font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+	/* 25 channels do not fit with a number under each: keep every bar, show every other label */
+	.u-dchan-b5 .u-dchan-s > div:nth-child(even) span { visibility: hidden; }
+}
 
 /* Router health card in the console column: Processor and Memory figures
-   with sparklines, then the connection and storage bars */
-.u-hw { display: grid; gap: 10px; }
+   with full-width gradient sparklines, then connection and storage bars */
+.u-hw { display: grid; gap: 12px; }
 .u-hw-h { min-height: 20px; margin-bottom: 8px; color: var(--u-t2); font-size: 11px; line-height: 16px; }
-.u-hw-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .u-hw-stat { display: grid; gap: 2px; min-width: 0; }
 .u-hw-k { color: var(--u-t2); font-size: 11px; line-height: 16px; }
 .u-hw-v { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 4px; min-width: 0; }
 .u-hw-v strong { color: var(--u-t1); font-size: 22px; font-weight: 600; line-height: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .u-hw-v span { max-width: 100%; overflow: hidden; color: var(--u-t2); font-size: 10px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.u-hw-spk { position: relative; height: 28px; }
+.u-hw-spk { position: relative; height: 56px; margin-top: 4px; }
 .u-hw-spk svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.u-hw-spk polyline { fill: none; stroke: var(--u-blue); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.u-hw-spk polygon { fill: var(--u-blue); opacity: .12; }
-.u-hw-spk i { position: absolute; right: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--u-blue); box-shadow: 0 0 0 2px var(--u-card); }
+.u-hw-spk .u-hw-s0 { stop-color: var(--u-blue); stop-opacity: .45; }
+.u-hw-spk .u-hw-s1 { stop-color: var(--u-blue); stop-opacity: .06; }
+.u-hw-spk polyline { fill: none; stroke: var(--u-blue); stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .u-hw-bars > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--u-div); }
 .u-hw-bars > div:first-child { padding-top: 0; border-top: 0; }
 .u-hw-bv { color: var(--u-t2); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -221,7 +224,7 @@
 .u-dqos-i { display: flex; align-items: center; justify-content: center; height: 40px; border-radius: 6px; background: var(--u-n02); color: var(--u-blue); }
 .u-dqos-i .cx-icon { width: 20px; height: 20px; }
 .u-dqos-i.off { color: var(--u-t4); }
-.u-ip6 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; display: inline-block; vertical-align: bottom; }
+.u-ip6 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; display: inline-block; vertical-align: bottom; }
 /* an address with an SSL certificate: the padlock before it (DDNS name as the tip) */
 .u-addr { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .u-addr .u-ip6 { min-width: 0; }

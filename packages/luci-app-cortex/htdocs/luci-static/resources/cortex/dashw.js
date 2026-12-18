@@ -228,7 +228,7 @@ return baseclass.extend({
 				});
 
 				return box(null, bands.length ? E('div', { 'class': 'u-dchan', 'style': `grid-template-columns:${bands.map((b) => `${CHANNELS[b].length}fr`).join(' ')}` },
-					bands.map((b) => E('div', {}, [ E('div', { 'class': 'u-dchan-h' }, [ b ]),
+					bands.map((b) => E('div', { 'class': b == data.BAND['5g'] ? 'u-dchan-b5' : '' }, [ E('div', { 'class': 'u-dchan-h' }, [ b ]),
 						E('div', { 'class': 'u-dchan-s' }, CHANNELS[b].map((c) => {
 							const l = lit[`${b}|${c}`];
 
