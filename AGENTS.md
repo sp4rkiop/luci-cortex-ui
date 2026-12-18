@@ -161,6 +161,50 @@ users lose nothing. Easy to reverse.
     `tests/setup/smoke.js` and `tests/ssot/rules.d/*.tsv` reference
     `cortex/chanai.js` and the dropped pages. They are not installed and will
     fail; decide whether to repair or drop them before relying on CI.
+17. **Upstream targets main's ucode, not 25.12's (verified 2026-12-18).**
+    `g2425g-openwrt` builds on openwrt `main` @`43276866` (2026-12-01), whose
+    ucode is 2026.12.13. The production router and the 25.12.6 VM both run
+    OpenWrt 25.12.6 r33311 with **ucode 2026.01.16**. Old ucode rejects both
+    destructuring (`let [ h, m ] = ...` and `const { a } = ...`:
+    "Expecting variable name") and an `export function` closing `}` without
+    `;`. Upstream had 7 destructuring sites in installed modules:
+    `cortex-speedtest/.../speedtest.uc` (188, 326, 562),
+    `cortex-update/.../update.uc` (346),
+    `cortex-clientid/files/rpcd-cortex-clientid.uc` (356),
+    `luci-app-cortex/.../rpcd/ucode/cortex-isp.uc` (90, 127). The Qwen session
+    had patched `}` to `};` but missed all 7, so those modules failed to
+    compile and the services answered nothing. Rewritten 2026-12-18 to field/
+    index access; `};` kept because both ucodes accept it. Verified on the
+    25.12.6 VM: every `/usr/share/ucode/cortex/*.uc` and every
+    `/usr/share/rpcd/ucode/*.uc` compiles under `ucode -c`, rpcd reloads all
+    `cortex.*` objects and the admin dashboard renders in the Cortex theme.
+    Compile-check a *module* via a wrapper (`import * as m from "path";`) and
+    an rpcd object as a raw script — direct `ucode -c` on a module falsely
+    reports `export`/`return` errors on this ucode.
+18. **Never rsync the Windows working tree into the build feed.** Git on
+    `/mnt/d` checked out with `core.symlinks=false`/`core.filemode=false`
+    flattened the 4 theme symlinks into 6-byte files containing `cortex`
+    (`luci-theme-cortex/htdocs/luci-static/cortex-{dark,light}` and
+    `ucode/template/themes/cortex-{dark,light}`) and recorded 29 files as 644
+    instead of 755. Drvfs shows every file as 777, so `rsync -a` from `/mnt/d`
+    hid the exec-bit loss (installed app scripts were 777) and shipped the
+    broken symlinks (theme aliases CortexDark/CortexLight dead, and theme
+    postrm deletes those uci entries). Fixed in commit `994f69a` (index
+    restored to 120000 symlinks, `git update-index --chmod=+x` on 29 files);
+    export the feed with `git archive HEAD packages | tar -x -C ~/cortex-feed`
+    so modes/symlinks come from git. VM now shows
+    `/www/luci-static/cortex-dark -> cortex`,
+    `/usr/share/ucode/luci/template/themes/cortex-dark -> cortex` and 755
+    init.d/libexec/uci-defaults/sbin scripts.
+19. **`cortex-update`'s repo option is upstream, not a Qwen change.**
+    `cortex-update.settings.repo` (default `dtechterminal/g2425g-openwrt`) and
+    `REPO` already exist at `431b5fb`; work item 6 (neutralise update/report
+    repo coupling) is still open. The app's `update.js` tolerates a missing
+    `cortex.update` object; `report.js` likewise needs `cortex.report`.
+    Package-set scope is unresolved: user's latest note says only
+    `cortex-update` + `cortex-report` should be removed from upstream's
+    README list, while both are currently shipped and `cortex-chanai` (also
+    in that list) was deleted in `1e2032b`. Confirm before changing either.
 
 ## 5. Hardware vs generic split (app)
 
