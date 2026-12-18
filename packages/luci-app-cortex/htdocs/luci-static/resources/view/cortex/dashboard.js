@@ -76,18 +76,18 @@ function uplinkDev(s) {
 	return null;
 }
 
-/* a full-width sparkline of the last samples: line and gradient area, like
-   the live throughput chart above; hidden until there are two samples */
+/* a sparkline of the last samples, styled like the live throughput chart above:
+   line and gradient area, hidden until there are two samples */
 function sparkline(hist, lo) {
 	const a = (hist || []).filter(Number.isFinite);
-	const svg = data.svgEl('svg', { 'viewBox': '0 0 100 48', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' });
+	const svg = data.svgEl('svg', { 'viewBox': '0 0 100 28', 'preserveAspectRatio': 'none', 'aria-hidden': 'true' });
 
 	if (a.length > 1) {
 		let m = 0.001, mn = lo == null ? 0 : lo;
 
 		a.forEach((x) => { if (x > m) m = x; if (lo != null && x < mn) mn = x; });
 
-		const span = m - mn || 1, y = (x) => 47 - (x - mn) / span * 40;
+		const span = m - mn || 1, y = (x) => 26 - (x - mn) / span * 22;
 		const pts = a.map((x, i) => `${(i / (a.length - 1) * 100).toFixed(2)},${y(x).toFixed(1)}`).join(' ');
 		const id = `u-hw-g${++sparkSeq}`, g = data.svgEl('linearGradient', { 'id': id, 'x1': 0, 'y1': 0, 'x2': 0, 'y2': 1 });
 
@@ -96,7 +96,7 @@ function sparkline(hist, lo) {
 		const defs = data.svgEl('defs', {});
 		defs.appendChild(g);
 		svg.appendChild(defs);
-		svg.appendChild(data.svgEl('polygon', { 'points': `0,48 ${pts} 100,48`, 'style': `fill:url(#${id})` }));
+		svg.appendChild(data.svgEl('polygon', { 'points': `0,28 ${pts} 100,28`, 'style': `fill:url(#${id})` }));
 		svg.appendChild(data.svgEl('polyline', { 'points': pts }));
 	}
 
@@ -875,7 +875,7 @@ return view.extend({
 	},
 
 	/* Router health card in the console column: CPU and memory with
-	   full-width sparklines, then connection tracking, flash and RAM disk bars */
+	   sparklines styled like the throughput graph, then connection tracking, flash and RAM disk bars */
 	drawRouterHealth() {
 		const r = this.router;
 
@@ -917,11 +917,13 @@ return view.extend({
 		});
 
 		dom.content(this.hwBody, [ E('div', { 'class': 'u-hw' }, [
-			stat(_('Processor'), Number.isFinite(r.cpu_pct) ? `${Math.round(r.cpu_pct)}%` : '—',
-				load != null ? `load ${load.toFixed(2)}` : null,
-				_('Load average. Above the number of cores means work is queueing.'), r.cpu_hist, null),
-			stat(_('Memory'), Number.isFinite(r.mem_pct) ? `${Math.round(r.mem_pct)}%` : '—',
-				used != null ? _('%s of %s').format(data.fmtBytes(used), data.fmtBytes(mt)) : null, null, r.mem_hist, 50),
+			E('div', { 'class': 'u-hw-duo' }, [
+				stat(_('Processor'), Number.isFinite(r.cpu_pct) ? `${Math.round(r.cpu_pct)}%` : '—',
+					load != null ? `load ${load.toFixed(2)}` : null,
+					_('Load average. Above the number of cores means work is queueing.'), r.cpu_hist, null),
+				stat(_('Memory'), Number.isFinite(r.mem_pct) ? `${Math.round(r.mem_pct)}%` : '—',
+					used != null ? _('%s of %s').format(data.fmtBytes(used), data.fmtBytes(mt)) : null, null, r.mem_hist, 50)
+			]),
 			rows.length ? E('div', { 'class': 'u-hw-bars' }, rows) : ''
 		]) ]);
 	},

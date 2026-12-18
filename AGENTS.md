@@ -328,16 +328,19 @@ users lose nothing. Easy to reverse.
     `admin/services/*` child, and `Refreshing` is stock LuCI's `poll-start`
     indicator in `luci.js` (also present in the baseline).
 
-23. **Dashboard r28 (2026-12-19, luci-app-cortex r28).** Router health
-    moved above Default WiFi Speeds; Processor/Memory are stacked full-width
-    blue gradient sparklines matching `.u-dspark` (56px, 1px line, .45/.06
-    stops, viewBox 0 0 100 48). `.u-ip6` `max-width` 60% → 100% stops
-    desktop ellipsis without shrinking the full mobile address. The 5 GHz
-    channel strip keeps all 25 bars/highlights but hides alternating labels
-    at ≤640px (`dashw.js` adds `.u-dchan-b5`). Verified on 192.168.1.1 in
-    headless Edge at 1280/1000/641/640/390/360/320px: IPv6 untruncated, no
-    label overlaps, no horizontal overflow, both health graphs drawn, only
-    the pre-existing `cgi-exec` 404 in the console.
+23. **Dashboard r29 (2026-12-19, luci-app-cortex r29).** Router health
+    moved above Default WiFi Speeds; Processor/Memory stay side by side at
+    their original size (`.u-hw-duo`, 28px sparklines), restyled only to match
+    the throughput graph: blue gradient area (.45/.06 stops), 1px line, no end
+    dot, viewBox 0 0 100 28. `.u-ip6` `max-width` 60% → 100% stops desktop
+    ellipsis without shrinking the full mobile address. The 5 GHz channel strip
+    keeps all 25 bars/highlights but hides alternating labels at ≤640px
+    (`dashw.js` adds `.u-dchan-b5`). Verified on 192.168.1.1 in headless Edge:
+    r29 renders side-by-side 131×28 px (desktop) / 164×28 px (mobile)
+    sparklines with the gradient and 1px line; IPv6 and channel labels were
+    checked at 1280/1000/641/640/390/360/320px (untruncated, no overlaps, no
+    horizontal overflow), with only the pre-existing `cgi-exec` 404 in the
+    console.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
