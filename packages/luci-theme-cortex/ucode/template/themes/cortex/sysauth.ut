@@ -5,74 +5,87 @@
 -#}
 
 {% const cx = {}; include('header', { blank_page: true, cx_out: cx }) %}
-{% const board = ubus.call('system', 'board') ?? {}; %}
 
 <link rel="stylesheet" href="{{ media }}/login.css?v={{ cx.v }}">
 <main class="u-login">
-<section class="u-login-pane">
-	<div class="u-login-head">
-		{% if (cx.brand?.svg): %}
-		<span class="u-login-logo" style="aspect-ratio:{{ cx.brand.r }};--u-logo-src:url('{{ cx.brand.url }}')" role="img" aria-label="{{ _('Logo') }}"></span>
-		{% elif (cx.brand): %}
-		<img class="u-login-logo" src="{{ cx.brand.url }}" style="aspect-ratio:{{ cx.brand.r }}" alt="{{ _('Logo') }}">
-		{% else %}
-		<svg class="u-login-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="{{ media }}/logo.svg#mark"/></svg>
-		{% endif %}
-		{# the router's name; on wide screens it moves under the photo #}
-		<h1 class="u-login-ver">{{ striptags(board.hostname ?? '') }}</h1>
-	</div>
-
-	<form method="post" class="u-login-form">
-		{% if (auth_message): %}
-		<div class="alert-message{% if (auth_plugin): %} warning{% endif %}">{{ auth_message }}</div>
-		{% elif (fuser): %}
-		<div class="alert-message error">{{ _('Invalid username and/or password! Please try again.') }}</div>
-		{% endif %}
-
-		<label class="u-field">
-			<span>{{ _('Username') }}</span>
-			<input name="luci_username" id="luci_username" type="text" autocomplete="username" value="{{ entityencode(duser, true) }}">
-		</label>
-		<label class="u-field">
-			<span>{{ _('Password') }}</span>
-			<input name="luci_password" id="luci_password" type="password" autocomplete="current-password" autofocus>
-		</label>
-
-		{% for (let field in (auth_fields ?? [])): %}
-		<label class="u-field">
-			<span>{{ _(field.label ?? field.name) }}</span>
-			<input
-				name="{{ field.name }}"
-				id="{{ field.name }}"
-				type="{{ field.type ?? 'text' }}"
-				{% if (field.placeholder): %}placeholder="{{ field.placeholder }}"{% endif %}
-				{% if (field.inputmode): %}inputmode="{{ field.inputmode }}"{% endif %}
-				{% if (field.pattern): %}pattern="{{ field.pattern }}"{% endif %}
-				{% if (field.maxlength): %}maxlength="{{ field.maxlength }}"{% endif %}
-				{% if (field.autocomplete): %}autocomplete="{{ field.autocomplete }}"{% endif %}
-				{% if (field.required): %}required{% endif %}
-			>
-		</label>
-		{% endfor %}
-		{% if (auth_html): %}
-		<div class="u-field">{{ auth_html }}</div>
-		{% endif %}
-		{% for (let asset in (auth_assets ?? [])): %}
-			{% if (asset.type == 'script'): %}
-			<script src="{{ asset.src }}"></script>
+	<section class="u-login-box">
+		<div class="u-login-head">
+			{% if (cx.brand?.svg): %}
+			<span class="u-login-logo" style="aspect-ratio:{{ cx.brand.r }};--u-logo-src:url('{{ cx.brand.url }}')" role="img" aria-label="{{ cx.brand.custom ? _('Logo') : 'OpenWrt' }}"></span>
+			{% elif (cx.brand): %}
+			<img class="u-login-logo" src="{{ cx.brand.url }}" style="aspect-ratio:{{ cx.brand.r }}" alt="{{ cx.brand.custom ? _('Logo') : 'OpenWrt' }}">
+			{% else %}
+			<svg class="u-login-mark" viewBox="0 0 512 512" aria-hidden="true"><use href="{{ media }}/logo.svg#glyph"/></svg>
 			{% endif %}
-		{% endfor %}
+			<p class="u-login-ver">{{ version.distname }} {{ version.distversion }} ({{ version.distrevision }})</p>
+		</div>
 
-		{# The 10.6 "Remember me" row is left out: a LuCI session lasts until sign-out or its timeout either way #}
-		<button type="submit" class="btn cbi-button-positive important u-login-btn">{{ _('Sign In') }}</button>
-	</form>
+		<form method="post" class="u-login-form">
+			{% if (auth_message): %}
+			<div class="alert-message{% if (auth_plugin): %} warning{% endif %}">{{ auth_message }}</div>
+			{% elif (fuser): %}
+			<div class="alert-message error">{{ _('Invalid username and/or password! Please try again.') }}</div>
+			{% endif %}
 
-	{# the OpenWrt logo, "White & Blue" colourway; the only OpenWrt mention on this page #}
-	<svg class="u-login-owrt" viewBox="0 0 1154.613 304.8" role="img" aria-label="OpenWrt"><use href="{{ media }}/openwrt-logo.svg?v={{ cx.v }}#logo"/></svg>
-</section>
-<aside class="u-login-hero" aria-hidden="true">
-	<p class="u-login-name">{{ striptags(board.hostname ?? '') }}</p>
-</aside>
+			<div class="u-login-card">
+				<label class="u-login-field">
+					<input name="luci_username" id="luci_username" type="text" autocomplete="username" placeholder="{{ _('Username') }}" aria-label="{{ _('Username') }}" value="{{ entityencode(duser, true) }}">
+				</label>
+				<div class="u-login-field u-login-pw">
+					<input name="luci_password" id="luci_password" type="password" autocomplete="current-password" placeholder="{{ _('Password') }}" aria-label="{{ _('Password') }}" autofocus>
+					<button type="button" class="u-login-eye" id="u-login-eye" aria-label="{{ _('Show password') }}" aria-pressed="false">
+						<svg class="cx-icon u-eye-on" aria-hidden="true"><use href="{{ media }}/icons.svg?v={{ cx.v }}#i-eye"/></svg>
+						<svg class="cx-icon u-eye-off" aria-hidden="true"><use href="{{ media }}/icons.svg?v={{ cx.v }}#i-eye-off"/></svg>
+					</button>
+				</div>
+
+				{% for (let field in (auth_fields ?? [])): %}
+				<label class="u-login-field">
+					<input
+						name="{{ field.name }}"
+						id="{{ field.name }}"
+						type="{{ field.type ?? 'text' }}"
+						placeholder="{{ field.placeholder ?? _(field.label ?? field.name) }}"
+						aria-label="{{ _(field.label ?? field.name) }}"
+						{% if (field.inputmode): %}inputmode="{{ field.inputmode }}"{% endif %}
+						{% if (field.pattern): %}pattern="{{ field.pattern }}"{% endif %}
+						{% if (field.maxlength): %}maxlength="{{ field.maxlength }}"{% endif %}
+						{% if (field.autocomplete): %}autocomplete="{{ field.autocomplete }}"{% endif %}
+						{% if (field.required): %}required{% endif %}
+					>
+				</label>
+				{% endfor %}
+			</div>
+
+			{% if (auth_html): %}
+			<div class="u-login-extra">{{ auth_html }}</div>
+			{% endif %}
+			{% for (let asset in (auth_assets ?? [])): %}
+				{% if (asset.type == 'script'): %}
+				<script src="{{ asset.src }}"></script>
+				{% endif %}
+			{% endfor %}
+
+			<button type="submit" class="btn cbi-button-positive important u-login-btn">{{ _('Sign In') }}</button>
+		</form>
+	</section>
 </main>
+<script>
+	(function() {
+		var btn = document.getElementById('u-login-eye'), pw = document.getElementById('luci_password');
 
+		if (!btn || !pw)
+			return;
+
+		btn.addEventListener('click', function(ev) {
+			ev.preventDefault();
+			var show = pw.type == 'password';
+
+			pw.type = show ? 'text' : 'password';
+			btn.setAttribute('aria-pressed', String(show));
+			btn.setAttribute('aria-label', show ? {{ sprintf('%J', _('Hide password')) }} : {{ sprintf('%J', _('Show password')) }});
+			pw.focus();
+		});
+	})();
+</script>
 {% include('footer', { blank_page: true }) %}

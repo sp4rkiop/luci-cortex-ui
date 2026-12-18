@@ -27,10 +27,9 @@
 
 	const cxv = `${pkgs_update_time ?? 0}-${sprintf('%x', cxsum % 0xffffffff)}`;
 
-	/* Header logo: an uploaded one (Settings > System > Appearance) wins,
-	   then the theme's shipped wordmark, then the built-in glyph tile. The
-	   URL carries the file's mtime so a new upload shows at once; the width
-	   follows the image's aspect ratio at the CSS height. */
+	/* Brand logo for the login page (Settings > System > Appearance): an
+	   uploaded one wins over the theme's shipped OpenWrt logo. The URL
+	   carries the file's mtime so a new upload shows at once. */
 	/* the custom files' web directory and the logo types in order of
 	   preference: cortex-brand.uc DIR and TYPES (tests/brand checks) */
 	const cxcustom = 'cortex-custom', cxlogo_types = [ 'svg', 'png' ];
@@ -319,18 +318,11 @@
 		{% if (!blank_page): %}
 		<header id="u-header">
 			{% if (CX_FRAME == 'classic'): %}
-			{#- 10.6 classic: the application tile (the OpenWrt mark on OpenWrt
-			    navy), then the app label: the brand wordmark (shipped OpenWrt
-			    logo or an upload) and the router's name. -#}
+			{#- 10.6 classic: the OpenWrt icon tile, then the router's name. -#}
 			<a class="u-brand" href="{{ url('admin') }}" aria-label="{{ _('Dashboard') }}">
-				<svg viewBox="0 0 32 32" aria-hidden="true"><use href="{{ media }}/logo.svg?v={{ cxv }}#glyph"/></svg>
+				<svg viewBox="0 0 512 512" aria-hidden="true"><use href="{{ media }}/logo.svg?v={{ cxv }}#glyph"/></svg>
 			</a>
 			<span class="u-appname" title="{{ striptags(boardinfo.model ?? '') }}">
-				{% if (cxbrand?.svg): %}
-				<span class="u-logo" style="aspect-ratio:{{ cxbrand.r }};--u-logo-src:url('{{ cxbrand.url }}')" role="img" aria-label="{{ cxbrand.custom ? _('Logo') : 'OpenWrt' }}"></span>
-				{% elif (cxbrand): %}
-				<img class="u-logo" src="{{ cxbrand.url }}" style="aspect-ratio:{{ cxbrand.r }}" alt="">
-				{% endif %}
 				<span class="u-appname-t">{{ striptags(hostname) }}</span>
 			</span>
 			{% endif %}

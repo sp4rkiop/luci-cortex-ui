@@ -87,7 +87,7 @@ function blocksOf(fl, band, w, blocks) {
 
 return view.extend({
 	load() {
-		return Promise.all([ set.useStyles(), uci.load([ 'wireless', 'network', 'firewall' ]), set.radios(), data.load(),
+		return Promise.all([ set.useStyles(), uci.load([ 'network', 'firewall' ]).then(() => set.loadOpt([ 'wireless' ])), set.radios(), data.load(),
 			chanai.status(), chanai.available() ]).then((r) =>
 			Promise.all(uci.sections('wireless', 'wifi-device').map((d) => set.freqs(d['.name']))).then((f) => r.concat([ f ])));
 	},

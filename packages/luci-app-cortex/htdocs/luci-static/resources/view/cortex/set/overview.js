@@ -16,7 +16,7 @@
 
 return view.extend({
 	load() {
-		return Promise.all([ set.useStyles(), uci.load([ 'network', 'dhcp', 'firewall', 'wireless', 'system' ]), set.ifaces(), set.leases(),
+		return Promise.all([ set.useStyles(), uci.load([ 'network', 'dhcp', 'firewall', 'system' ]).then(() => set.loadOpt([ 'wireless' ])), set.ifaces(), set.leases(),
 			L.resolveDefault(data.wireless(), null) ]);
 	},
 

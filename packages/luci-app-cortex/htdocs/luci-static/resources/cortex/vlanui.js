@@ -123,7 +123,7 @@ return baseclass.extend({
 	portForm(o) {
 		const root = E('div', { 'class': 'u-pm' }, [ E('div', { 'class': 'u-muted' }, [ _('Loading…') ]) ]);
 
-		Promise.all([ set.useStyles(), uci.load([ 'network', 'firewall', 'wireless' ]) ]).then(() => this.drawPort(root, o)).catch((e) =>
+		Promise.all([ set.useStyles(), uci.load([ 'network', 'firewall' ]).then(() => set.loadOpt([ 'wireless' ])) ]).then(() => this.drawPort(root, o)).catch((e) =>
 			dom.content(root, set.info(_('Could not load the network configuration: %s').format(e?.message || e))));
 
 		return root;

@@ -7,7 +7,6 @@
 'require cortex.vlanui as vui';
 'require cortex.wan as wan';
 'require cortex.wanform as wanform';
-'require cortex.hw as hw';
 'require cortex.speedtest as speedtest';
 'require cortex.latency as latency';
 'require cortex.chart as chart';
@@ -18,15 +17,11 @@
 
 /*
  * Settings > Internet: WAN connections (DHCP, static, PPPoE) on a port of
- * this router, optionally VLAN-tagged, in the "wan" firewall zone, and the
- * fibre (GPON) port: its status, the ONT identity from flash and the
- * bring-up progress (read-only), an owner-typed ONU identity override
- * (/etc/config/g2425g-gpon, staged; never prefilled from the unit's own
- * identity), the fibre port as a WAN port choice, flow offloading (fw4 flow_offloading and
- * flow_offloading_hw) and the speed test schedule and history
- * (cortex/speedtest.js), and the WAN Mode (failover / load balance,
- * cortex/multiwan.js, saved at once). Edits are staged as UCI changes. Licensed to the
- * public under the Apache License 2.0.
+ * this router, optionally VLAN-tagged, in the "wan" firewall zone, flow
+ * offloading (fw4 flow_offloading and flow_offloading_hw) and the speed
+ * test schedule and history (cortex/speedtest.js), and the WAN Mode
+ * (failover / load balance, cortex/multiwan.js, saved at once). Edits are
+ * staged as UCI changes. Licensed to the public under the Apache License 2.0.
  */
 
 /* the protocols the editor manages and their short names: cortex/set.js */
@@ -34,31 +29,23 @@ const TYPE = set.PROTO_LABEL;
 const EDITABLE = set.EDITABLE_PROTO;
 const callIspWans = rpc.declare({ object: 'cortex.isp', method: 'wans', params: [ 'interfaces' ], expect: { wans: {} } });
 
-/* lets Internet IPv6 through an OpenWrt router in front, to this one only */
-const callUpstream6 = rpc.declare({ object: 'cortex.wan', method: 'upstream6', params: [ 'action', 'host', 'user', 'password' ] });
-
 return view.extend({
 	load() {
-		return Promise.all([ set.useStyles(), uci.load([ 'network', 'firewall', 'system' ]).then(() => set.quiet(uci.load('cortex-multiwan'), null)).then(() => wanform.load()), set.ifaces(), set.ports(), data.load(), hw.gpon(), hw.gponStatus(),
-			speedtest.schedule(), speedtest.history(20), hw.offload(), latency.status(), set.loadOpt([ 'g2425g-gpon', 'sqm', 'g2425g-fibre' ]).then((h) => h.indexOf('g2425g-gpon') >= 0 || null),
+		return Promise.all([ set.useStyles(), uci.load([ 'network', 'firewall', 'system' ]).then(() => set.quiet(uci.load('cortex-multiwan'), null)).then(() => wanform.load()), set.ifaces(), set.ports(), data.load(),
+			speedtest.schedule(), speedtest.history(20), latency.status(), set.loadOpt([ 'sqm' ]),
 			data.isp(null), multiwan.status() ]);
 	},
 
-	render([ , , ifaces, ports, snap, gpon, gst, sched, hist, off, lat, gid, isp, mwan ]) {
+	render([ , , ifaces, ports, snap, sched, hist, lat, , isp, mwan ]) {
 		this.isp = isp;
 		this.mwan = mwan;
-		const fibre = location.hash == '#fibre';
 		const speed = location.hash == '#speedtest';
 		const accel = location.hash == '#offload';
 		const latHash = location.hash == '#latency';
 
-		this.off = off;
 		this.lat = lat;
 		this.sched = sched;
 		this.hist = hist || [];
-		this.gpon = gpon;
-		this.gst = gst;
-		this.gidConf = !!gid;
 		this.live = {};
 		ifaces.forEach((i) => this.live[i.interface] = i);
 		this.ports = ports.map((p) => p.device).filter(Boolean);
@@ -66,8 +53,8 @@ return view.extend({
 		this.root = E('div', { 'class': 'u-set' });
 		if (location.hash == '#new') this.edit(null); else this.list();
 
-		if (fibre || speed || accel || latHash)
-			requestAnimationFrame(() => document.getElementById(fibre ? 'u-fibre' : speed ? 'u-speedtest' : latHash ? 'u-latency' : 'u-offload')?.scrollIntoView());
+		if (speed || accel || latHash)
+			requestAnimationFrame(() => document.getElementById(speed ? 'u-speedtest' : latHash ? 'u-latency' : 'u-offload')?.scrollIntoView());
 
 		return this.root;
 	},
@@ -205,8 +192,8 @@ return view.extend({
 	 * IT01/IT02, the 10.6 page: the WAN table (its header and Create New
 	 * stay when nothing is configured; the LAN-gateway disclosure sits
 	 * below it), the port table with each port's WAN assignment, then Flow
-	 * Control and Automatic Speed Test. Offloading, fibre bring-up, speed
-	 * test history and latency targets are under Advanced.
+	 * Control and Automatic Speed Test. Offloading, speed test history and
+	 * latency targets are under Advanced.
 	 */
 	list() {
 		history.replaceState(null, '', location.pathname);
@@ -257,11 +244,8 @@ return view.extend({
 		const portRows = (this.snap?.ports || []);
 		const advanced = this.advanced ??= !!location.hash;
 		const adv = E('div', { 'class': 'u-it-adv', 'hidden': advanced ? null : '' }, [
-			E('div', { 'id': 'u-offload' }, set.box(_('Flow Offloading'), 'cpu', this.offload(), [ [ _('Acceleration notes on GitHub'), `${hw.NOTES}hw-accel.md` ] ], 'internet-offload')),
-			this.fibre(),
-			this.ponIdentity(),
+			E('div', { 'id': 'u-offload' }, set.box(_('Flow Offloading'), 'cpu', this.offload(), null, 'internet-offload')),
 			set.box(_('WAN Access'), 'globe', this.wanAccess(), null, 'internet-wan-access'),
-			set.box(_('IPv6 Through the Router in Front'), 'shield', this.upstream6(), null, 'internet-upstream6'),
 			/* speed test (package cortex-speedtest): only when it is installed */
 			this.sched ? E('div', { 'id': 'u-speedtest' }, set.box(_('Speed Test'), 'gauge',
 				speedtest.settings(set, this.sched, this.hist, () => ui.changes.init()), null, 'internet-speedtest')) : '',
@@ -319,66 +303,6 @@ return view.extend({
 	 * cortex_wan_web6 (src wan, tcp 443, ACCEPT, family ipv4 / ipv6). Plain
 	 * HTTP and the web terminal stay LAN-only.
 	 */
-	/*
-	 * A 4G/5G modem or router in front with its own firewall drops Internet
-	 * IPv6 to this router, so the Dynamic DNS name does not answer even with
-	 * WAN Access on. For an OpenWrt one, this signs in over SSH once and
-	 * adds a rule there that lets IPv6 through to this router only (found
-	 * by its MAC address, so it follows a new address). The password is
-	 * used for that one call and never stored.
-	 */
-	upstream6() {
-		const f = new set.Form();
-		const msg = E('div', { 'class': 'u-fhelp', 'role': 'status', 'style': 'margin-top:8px' });
-		const say = (nodes, bad) => { msg.style.color = bad ? 'var(--u-red)' : ''; dom.content(msg, nodes); };
-		const gw = (uci.get('network', 'wan', 'gateway')) || '';
-
-		f.input('host', _('Router Address'), gw, { placeholder: '192.168.1.1',
-			help: _('The LAN address of the modem or router this one is connected to (its web page address).') });
-		f.input('user', _('SSH User'), 'root', {});
-		f.input('pass', _('SSH Password'), '', { password: true,
-			help: _('Used once to sign in, never stored. Works with OpenWrt (22.03 or newer) on the router in front; other modems are not supported yet.') });
-
-		/* the gateway from the live WAN status when the WAN uses DHCP */
-		set.ifaces().then((l) => {
-			const s = (l || []).find((x) => x.interface == 'wan');
-			const nh = (s?.route || []).find((r) => r.target == '0.0.0.0' && r.nexthop)?.nexthop;
-			const el = [ ...f.node.querySelectorAll('input') ].find((i) => i.getAttribute('aria-label') == _('Router Address'));
-			if (nh && el && !el.value) el.value = nh;
-		});
-
-		const show = (r) => {
-			if (!r?.ok) return say([ r?.error || _('No answer.') ], true);
-			if (r.kind == 'openwrt-fw3') return say([ _('This OpenWrt is older than 22.03 (firewall3): not supported yet.') ], true);
-			if (r.kind != 'openwrt') return say([ _('This router does not run OpenWrt: not supported yet. Allow incoming IPv6 to this router (or its port 443) in its own settings.') ], true);
-			const fp = r.fingerprint ? E('div', { 'class': 'u-muted' }, [ _('SSH key of the router in front: %s').format(r.fingerprint) ]) : '';
-			if (!r.installed) return say([ _('Not set up on the router in front.'), fp ]);
-			say([ _('Set up: Internet IPv6 reaches this router through the router in front (zone %s).').format(r.zone || '-'),
-				(r.allowed || []).length ? E('div', {}, [ _('Allowed now: %s').format(r.allowed.join(', ')) ]) : '', fp ]);
-		};
-		const run = (action) => async (ev) => {
-			const v = f.values();
-			if (!v.host || !v.pass) return say([ _('Enter the router address and the SSH password.') ], true);
-			if (action == 'remove' && !confirm(_('Remove the IPv6 rule from the router in front?'))) return;
-			ev.target.disabled = true;
-			say([ action == 'install' ? _('Signing in and setting up…') : action == 'remove' ? _('Removing…') : _('Checking…') ]);
-			try {
-				show(await callUpstream6(action, v.host.trim(), (v.user || 'root').trim(), v.pass));
-			} catch (e) {
-				say([ e.message || String(e) ], true);
-			} finally { ev.target.disabled = false; }
-		};
-		const b = (label, action, cls) => E('button', { 'type': 'button', 'class': `btn${cls ? ` ${cls}` : ''}`, 'click': run(action) }, [ label ]);
-
-		return [
-			E('p', { 'class': 'u-muted', 'style': 'margin:0 0 12px' }, [
-				_('If this router is behind a 4G/5G modem or another router, that one\'s firewall usually blocks IPv6 from the Internet, so Dynamic DNS and WAN Access over IPv6 do not answer. For an OpenWrt modem this adds a rule there that lets IPv6 through to this router only. It keeps working when this router gets a new address, and survives firmware updates of the router in front, but not its factory reset.') ]),
-			f.node,
-			E('div', { 'class': 'u-slinks' }, [ b(_('Set Up'), 'install', 'cbi-button-positive important'), b(_('Check'), 'status'), b(_('Remove'), 'remove', 'cbi-button-negative') ]),
-			msg
-		];
-	},
-
 	wanAccess() {
 		const rid = { 4: 'cortex_wan_web4', 6: 'cortex_wan_web6' };
 		const on = (v) => { const r = uci.get('firewall', rid[v]); return !!r && r.enabled != '0'; };
@@ -441,38 +365,21 @@ return view.extend({
 	 * Flow offloading (firewall defaults): off, software (an nftables
 	 * flowtable: after its first packets a connection skips the firewall
 	 * rules and the routing lookup) or hardware (the same flowtable with
-	 * "flags offload": the frame engine's PPE forwards the flow). Hardware
-	 * needs the PPE (econet_eth en75_ppe=1, cortex.hw offload); when it is
-	 * off, fw4 falls back to the software flowtable by itself. Off is
-	 * written as '0', and any choice here also sets the marker
-	 * system.g2425g_ppe_default, so the image default (uci-defaults
-	 * 96-g2425g-ppe, which waits for a boot with the PPE loaded) never
-	 * overrides it.
+	 * "flags offload": the network hardware forwards the flow where the
+	 * driver supports it, otherwise fw4 uses the software flowtable).
 	 */
 	offload() {
-		const st = this.off;
 		const d = uci.sections('firewall', 'defaults')[0];
 		const cur = d?.flow_offloading == '1' ? (d.flow_offloading_hw == '1' ? 'hardware' : 'software') : 'off';
-		const swOk = st?.software !== false;
-		const hwOk = !!st?.hardware;
 		const f = new set.Form();
 		const msg = E('span', { 'class': 'u-ebar-msg' });
 		const btn = E('button', { 'type': 'button', 'class': 'btn' }, [ _('Save') ]);
-		const warn = (t) => E('div', { 'class': 'u-sinfo warn' }, [ data.icon('triangle-alert'), E('span', {}, [ t ]) ]);
-		const hwWhy = !st ? _('Hardware offloading is unavailable: the router did not report its packet engine status.') :
-			!st.hardware_driver ? _('Hardware offloading is unavailable: the Ethernet driver in this firmware has no packet engine (PPE) support.') :
-			_('Hardware offloading needs the packet engine (PPE) of the Ethernet driver, which is switched off on this boot, possibly by an automatic recovery (see /etc/econet-ppe-recovery.log). To turn it back on, write "on" to /etc/econet-ppe and reboot. Until then, Software offloading works.');
 
 		f.radios('mode', _('Mode'), cur, [
 			[ 'off', _('Off') ],
-			[ 'software', _('Software'), !swOk && cur != 'software' ],
-			[ 'hardware', _('Hardware'), !hwOk && cur != 'hardware' ]
-		], { help: hwOk ? _('Hardware: the packet engine forwards Ethernet flows by itself. Flows it cannot carry, such as WiFi, stay on the software path.') : hwWhy });
-
-		if (st)
-			f.text(_('Offloaded Now'), st.flows.hardware ?
-				_('%d of %d connections (%d in hardware)').format(st.flows.software + st.flows.hardware, st.flows.total, st.flows.hardware) :
-				_('%d of %d connections').format(st.flows.software, st.flows.total));
+			[ 'software', _('Software') ],
+			[ 'hardware', _('Hardware') ]
+		], { help: _('Hardware: the network hardware forwards eligible flows itself. Flows it cannot carry stay on the software path.') });
 
 		btn.addEventListener('click', () => {
 			const v = f.values();
@@ -491,13 +398,6 @@ return view.extend({
 			set.put('firewall', sid, 'flow_offloading', v.mode == 'off' ? '0' : '1');
 			set.put('firewall', sid, 'flow_offloading_hw', v.mode == 'hardware' ? '1' : null);
 
-			/* an explicit choice: 96-g2425g-ppe must not override it later. This
-			 * stages a change to 'system' as well, so Save & Apply also reloads what
-			 * watches it (system, log, sysntpd), which is harmless. */
-			const sys = uci.sections('system', 'system')[0]?.['.name'];
-			if (sys)
-				set.put('system', sys, 'g2425g_ppe_default', '1');
-
 			btn.disabled = true;
 			uci.save().then(() => ui.changes.init()).then(() => {
 				dom.content(msg, _('Staged. Use Save & Apply to apply it.'));
@@ -511,172 +411,9 @@ return view.extend({
 
 		return [
 			set.info(_('Once a connection has been checked by the firewall, its packets take a short path that skips the firewall rules and the routing lookup. This applies to routed traffic (to the Internet and between networks), not to devices talking within one network. It lowers the processor load per forwarded packet and raises how many packets the router can forward.')),
-			cur == 'hardware' && st && !hwOk ? warn(_('Hardware offloading is selected, but the packet engine is off, so the firewall offloads in software.')) : '',
-			cur != 'off' && !swOk ? warn(_('This firmware has no flowtable support (kmod-nft-offload), so nothing is offloaded.')) : '',
 			f.node,
 			E('div', { 'class': 'u-frow' }, [ E('div', { 'class': 'u-flabel' }), E('div', { 'class': 'u-sacts' }, [ btn, msg ]) ])
 		];
-	},
-
-	/* Fibre (GPON): link state, identity and progress, read-only */
-	fibre() {
-		const g = this.gpon;
-		const ri = g?.ri || {};
-		const f = new set.Form();
-		const up = !!g?.pon?.supported;
-		const st = this.gst;
-		const t = hw.gponText(st);
-
-		if (st) {
-			f.head(_('Fibre Link'));
-			f.text(_('Laser'), E('strong', {}, [ t.laser || '—' ]), { help: t.tx ? _('The transmitter is driven by the ONU driver: it is on only while registered with the provider, and held off in hardware (TX_DISABLE) otherwise.')
-				: _('This firmware only receives: the transmitter is held off in hardware (TX_DISABLE) and nothing is sent to the provider.') });
-			if (t.tx) {
-				f.text(_('ONU-ID'), t.onuId);
-				f.text(_('Transmit Power'), t.txpower);
-				f.text(_('Traffic'), t.traffic);
-			}
-			f.text(_('TX Disable'), t.txdis);
-			f.text(_('Receive Power'), t.rx);
-			f.text(_('Signal'), t.los);
-			f.text(_('Downstream Sync'), t.sync);
-			f.text(_('ONU State'), t.onu);
-			f.text(_('Optics Temperature'), t.temp);
-			f.text(_('Optics Voltage'), t.volt);
-			f.text(_('Drivers Loaded'), t.loaded);
-			if (!t.tx)
-				f.text(_('Upstream Traffic'), E('span', { 'class': t.upBad ? 'u-bad' : null }, [ t.upstream ]));
-		}
-
-		f.head(_('ONT Identity'));
-
-		if (ri.readable) {
-			f.text(_('Vendor ID'), ri.vendor_id || '-');
-			f.text(_('Model'), ri.model || '-');
-			f.text(_('Part Number'), ri.part_number || '-');
-			f.text(_('Hardware Version'), [ ri.hardware || '-', ri.ics ? ` · ICS ${ri.ics}` : '', ri.variant ? ` · ${_('Variant')} ${ri.variant}` : '' ].join(''));
-			f.text(_('GPON Serial Number'), this.serial(ri.serial_masked));
-			f.text(_('Source'), [ _('Factory record in the "ri" flash partition, read-only'), ri.checksum ? '' : ` (${_('checksum mismatch')})` ].join(''),
-				{ help: _('The PLOAM password and the optics calibration stay on the router; they are never shown.') });
-		}
-
-		/* which identity the fibre link registers with now */
-		const idsrc = this.gst?.onu?.identity_source;
-		const ovr = uci.get('g2425g-gpon', 'identity') || {};
-		const ovrSet = !!(ovr.serial || ovr.ploam_password);
-		/* the driver's names: ri, uci (serial and password), uci+ri (one of each), none */
-		if (idsrc == 'uci' || idsrc == 'uci+ri' || idsrc == 'mixed')
-			f.text(_('In Use'), ovr.serial ? _('Override below: serial %s').format(ovr.serial) : _('Override below (this unit\'s own serial, your PLOAM password)'));
-		else if (idsrc == 'ri')
-			f.text(_('In Use'), ovrSet ? E('span', { 'class': 'u-bad' }, [ _('This unit\'s own identity: the override below is saved but not applied yet. Save it again or restart the router.') ])
-				: _('This unit\'s own identity'));
-		else if (idsrc == 'none')
-			f.text(_('In Use'), E('span', { 'class': 'u-bad' }, [ _('None: no identity is loaded, so the fibre link cannot register. Check the override below.') ]));
-		else if (!ri.readable) {
-			f.text(_('ONT Identity'), g ? _('This firmware does not expose the "ri" flash partition.') : _('Not available.'));
-		}
-
-		return E('div', { 'id': 'u-fibre' }, set.box(_('Fibre (GPON)'), 'cable', [
-			st && t.laser ? E('div', { 'class': 'u-sinfo u-laser' }, [ data.icon('shield'), E('strong', {}, [ t.laser ]) ]) : '',
-			data.fibreState(st) == 'no-rxinit' ? E('div', { 'class': 'u-sinfo warn' }, [ data.icon('triangle-alert'), E('span', {}, [
-				_('The fibre service is waiting: this unit\'s optics are not the ones the built-in receive setup is for (%s). Put this unit\'s bank6.txt and bank3.txt in /root/gpon-rxinit/.').format(st.service.last || _('no details')) ]) ]) :
-			st && t.registered ? E('div', { 'class': 'u-sinfo' }, [ data.icon('circle-check'), E('span', {}, [
-				_('Registered with your provider (O5). To use the fibre for the Internet, put the WAN on the fibre port (above) or pick Fibre in the setup wizard.') ]) ]) :
-			st && t.tx && /calibrated/.test(st.service?.last ?? '') ? E('div', { 'class': 'u-sinfo warn' }, [ data.icon('triangle-alert'), E('span', {}, [
-				_('The laser stays off: the optics hold no transmitter calibration, and the router could not load it from this unit\'s factory data (see the system log for "TX calibration"). Booting the stock firmware once loads it; then come back to OpenWrt.') ]) ]) :
-			st && t.tx ? set.info(data.fibreNote(st)
-				? _('The ONU driver is loaded but not registered with the provider (%s). Fibre service: %s').format(t.onu, data.fibreNote(st))
-				: _('The ONU driver is loaded but not registered with the provider (%s).').format(t.onu)) :
-			st?.service ? set.info(_('The fibre service is starting (%s).').format(st.service.last || st.service.phase)) :
-			st ? set.info(_('The fibre service is off. It starts when the WAN is on the fibre port: pick Fibre in the setup wizard, or put the WAN on the fibre port above.')) : '',
-			st?.halted ? E('div', { 'class': 'u-sinfo warn' }, [ data.icon('triangle-alert'), E('span', {}, [ _('The fibre monitor stopped itself: %s').format(st.halt_reason || _('no reason given')) ]) ]) : '',
-			st ? '' : E('div', { 'class': `u-sinfo${up ? '' : ' warn'}` }, [
-				data.icon(up ? 'info' : 'triangle-alert'),
-				E('span', {}, [ up ? _('A fibre (PON) driver is loaded. Fibre WAN is experimental: it is tested on one provider.')
-					: _('This firmware has no fibre driver installed. Connect the router to the Internet through a modem or ONT on an Ethernet port (above), or through the LAN gateway.') ])
-			]),
-			E('details', { 'class': 'u-hw-details' }, [
-				E('summary', {}, [ _('Fibre hardware details') ]),
-				f.node,
-				E('div', { 'class': 'u-fhead' }, [ _('Progress') ]),
-				hw.steps(hw.gponSteps(st))
-			])
-		], [ [ _('GPON notes on GitHub'), `${hw.NOTES}gpon.md` ] ], 'net-fibre'));
-	},
-
-	/*
-	 * GPON identity override (/etc/config/g2425g-gpon, package g2425g-gpon):
-	 * what the owner types, staged like any form. The fields are blank by
-	 * default and never filled from the unit's own identity; the PLOAM
-	 * password and the LOID password are password fields. The fibre link
-	 * uses it the next time it registers.
-	 */
-	ponIdentity() {
-		if (!this.gidConf)
-			return '';
-
-		const id = uci.get('g2425g-gpon', 'identity') || {};
-		const f = new set.Form();
-		const own = _('Use the ONU\'s own serial');
-
-		f.input('serial', _('ONU Serial Number'), id.serial || '', { placeholder: own,
-			help: _('Vendor ID (4 letters or digits) and 8 hexadecimal digits, as your provider registered it. Leave empty to use the ONU\'s own.'),
-			validate: (v) => !v || /^[A-Za-z0-9]{4}[0-9A-Fa-f]{8}$/.test(v) ? null : _('Four letters or digits, then 8 hexadecimal digits.') });
-		f.input('ploam', _('PLOAM Password / Registration ID'), id.ploam_password || '', { password: true, trim: false, placeholder: _('Use the ONU\'s own'),
-			help: _('Up to 10 characters (GPON) or 36 characters (XG-PON registration ID), or the same in hexadecimal digits.'),
-			validate: (v) => !v || /^[\x20-\x7e]{1,36}$/.test(v) || /^[0-9A-Fa-f]{1,72}$/.test(v) ? null : _('Up to 36 characters or 72 hexadecimal digits.') });
-		f.input('loid', _('LOID'), id.loid || '', { placeholder: _('Not used'),
-			help: _('Only if your provider registers fibre connections by logical ONU ID.'),
-			validate: (v) => !v || /^[\x21-\x7e]{1,24}$/.test(v) ? null : _('Up to 24 characters, no spaces.') });
-		f.input('loidpw', _('LOID Password'), id.loid_password || '', { password: true, trim: false, placeholder: _('Not used'),
-			validate: (v) => !v || /^[\x20-\x7e]{1,12}$/.test(v) ? null : _('Up to 12 characters.') });
-
-		return E('div', { 'id': 'u-gpon-id' }, set.box(_('GPON Identity Override'), 'shield', [
-			set.info(this.gst?.onu ? _('Used instead of this unit\'s own identity the next time the fibre link registers (the link restarts to apply them).')
-				: _('The fibre link is not running, so these values are only stored. The next time it registers, it uses them instead of this unit\'s own identity.')),
-			set.editor({
-				flat: true,
-				form: f,
-				back: () => { uci.unload('g2425g-gpon'); set.quiet(uci.load('g2425g-gpon'), null).then(() => this.list()); },
-				save: (v) => {
-					if (!uci.get('g2425g-gpon', 'identity'))
-						uci.add('g2425g-gpon', 'identity', 'identity');
-
-					set.put('g2425g-gpon', 'identity', 'serial', v.serial.toUpperCase());
-					set.put('g2425g-gpon', 'identity', 'ploam_password', v.ploam);
-					set.put('g2425g-gpon', 'identity', 'loid', v.loid);
-					set.put('g2425g-gpon', 'identity', 'loid_password', v.loidpw);
-				}
-			})
-		], null, 'internet-gpon-id'));
-	},
-
-	/* masked serial with a Show/Hide toggle; the full value is fetched on demand only */
-	serial(masked) {
-		if (!masked)
-			return _('Not set');
-
-		const val = E('span', { 'class': 'u-mono' }, [ masked ]);
-		const label = (shown) => [ data.icon(shown ? 'eye-off' : 'eye'), shown ? _('Hide') : _('Show') ];
-		const btn = E('button', { 'type': 'button', 'class': 'u-link u-reveal', 'aria-pressed': 'false' }, label(false));
-
-		btn.addEventListener('click', () => {
-			if (btn.getAttribute('aria-pressed') == 'true') {
-				val.textContent = masked;
-				btn.setAttribute('aria-pressed', 'false');
-				dom.content(btn, label(false));
-				return;
-			}
-
-			hw.gponSerial().then((s) => {
-				if (!s) return;
-				val.textContent = s;
-				btn.setAttribute('aria-pressed', 'true');
-				dom.content(btn, label(true));
-			});
-		});
-
-		return E('span', {}, [ val, btn ]);
 	},
 
 	edit(s) {
@@ -696,7 +433,7 @@ return view.extend({
 		if (port) ports.add(port);
 
 		const { form: f, before } = wanform.build(s, {
-			ports, br: br.length > 0, pon: true, ponTx: data.fibreInstalled(this.gst),
+			ports, br: br.length > 0,
 			/* the newest speed test, for the Smart Queues rates */
 			speed: (this.hist || []).filter((r) => r.down > 0 && r.up > 0).sort((a, b) => b.time - a.time)[0],
 			up: (p) => this.snap?.ports?.find((x) => x.device === p)?.up,

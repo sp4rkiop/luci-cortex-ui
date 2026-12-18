@@ -374,7 +374,7 @@ return view.extend({
 	settings() {
 		const box = E('div', {}, [ cui.section(null, [ E('span', { 'class': 'u-muted' }, [ _('Loading…') ]) ]) ]);
 
-		Promise.all([ set.useStyles(), uci.load([ 'system', 'network', 'wireless' ]), set.radios() ])
+		Promise.all([ set.useStyles(), uci.load([ 'system', 'network' ]).then(() => set.loadOpt([ 'wireless' ])), set.radios() ])
 			.then(([ , , rinfo ]) => {
 				const devs = radio.devices(rinfo);
 

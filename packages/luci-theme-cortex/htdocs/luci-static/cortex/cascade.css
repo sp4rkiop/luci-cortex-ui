@@ -340,10 +340,9 @@ form.inline { display: inline; margin-bottom: 0; }
 }
 
 /* 10.6 classic frame (body.u-frame-classic, set in header.ut): the 50x50
-   application tile, our white OpenWrt mark on OpenWrt navy (#072342), then
-   the app label at x=66: the brand wordmark and the router name in the
-   quiet 19/28 text-3 role. A later console frame adds its own rules under
-   its class. */
+   application tile with the OpenWrt icon, then the app label: the router's
+   name in the quiet 19/28 text-3 role. A later console frame adds its own
+   rules under its class. */
 .u-brand {
 	display: grid;
 	place-items: center;
@@ -356,15 +355,6 @@ form.inline { display: inline; margin-bottom: 0; }
 
 .u-brand, .u-brand:is(:hover, :focus, :visited) { color: #fff; }
 .u-brand svg { width: 32px; height: 32px; }
-
-/* Wordmark (shipped brand-logo.svg or an upload), 17 px high, tinted
-   through a mask so dark mode gets a lighter blue; a PNG is shown as is. */
-.u-logo { display: block; flex: none; width: auto; height: 17px; max-width: 136px; object-fit: contain; }
-span.u-logo, span.u-login-logo {
-	background: var(--u-logo-c);
-	-webkit-mask: var(--u-logo-src) center / contain no-repeat;
-	mask: var(--u-logo-src) center / contain no-repeat;
-}
 
 .u-appname {
 	display: flex;

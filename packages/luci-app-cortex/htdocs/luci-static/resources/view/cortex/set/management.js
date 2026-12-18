@@ -8,14 +8,11 @@
 'require cortex.set as set';
 'require cortex.slot as slot';
 'require cortex.brand as brand';
-'require cortex.voice as voice';
 
 /*
  * Settings > Management (11.1 layout): memory, one staged form (name, time
- * zone, country, language, NTP, SSH), backups, Advanced, TR-069 (the
- * provider's management server: what the router takes from it and the
- * record of what it pushed, cortex/voice.js) and Controls (slots, setup
- * wizard, restart).
+ * zone, country, language, NTP, SSH), backups, Advanced and Controls
+ * (slots, restart).
  * Old System links (#password, #backups, ...) land on their section.
  * Licensed to the public under the Apache License 2.0.
  */
@@ -26,18 +23,17 @@ const callIspSet = rpc.declare({ object: 'cortex.isp', method: 'set_settings', p
 
 return view.extend({
 	load() {
-		return Promise.all([ set.useStyles(), set.loadOpt([ 'system', 'luci', 'dropbear' ]), set.timezones(), slot.status(), data.deviceIcons(),
-			null, set.countries(), null, data.info(), data.board(), voice.status(), data.isp({}) ]);
+		return Promise.all([ set.useStyles(), set.loadOpt([ 'system', 'luci', 'dropbear', 'wireless' ]), set.timezones(), slot.status(), data.deviceIcons(),
+			null, set.countries(), null, data.info(), data.board(), data.isp({}) ]);
 	},
 
-	render([ , , zones, st, devIcons, , cl, , info, board, vs, isp ]) {
+	render([ , , zones, st, devIcons, , cl, , info, board, isp ]) {
 		this.zones = zones || {};
 		this.devIcons = devIcons;
 		this.ispOn = isp?.enabled !== false;
 		this.slot = st;
 		this.info = info || {};
 		this.board = board || {};
-		this.voice = vs;
 		this.countries = cl || [];
 		this.root = E('div', { 'class': 'u-set u-mgmt' });
 		this.draw();
@@ -49,8 +45,7 @@ return view.extend({
 
 	/* #section -> scroll there (and open the password form) */
 	jump() {
-		const id = { '#password': 'password', '#backups': 'backups', '#maintenance': 'controls', '#firmware': 'controls', '#branding': 'advanced',
-			'#cwmp': 'cwmp', '#tr069': 'cwmp' }[location.hash];
+		const id = { '#password': 'password', '#backups': 'backups', '#maintenance': 'controls', '#firmware': 'controls', '#branding': 'advanced' }[location.hash];
 		const node = id && this.root.querySelector(`[data-sec="${id}"]`);
 
 		if (id == 'password')
@@ -174,7 +169,6 @@ return view.extend({
 			general,
 			this.section('backups', null, this.backups()),
 			this.section('advanced', _('Advanced'), this.advanced()),
-			this.section('cwmp', _('TR-069'), this.cwmp()),
 			this.section('controls', _('Controls'), this.controls())
 		]);
 	},
@@ -281,21 +275,6 @@ return view.extend({
 				this.link(null, _('Scheduled Tasks'), { href: L.url('admin/system/crontab') }),
 				this.link(null, _('All system settings (LuCI)'), { href: L.url('admin/system/system') })
 			]))
-		];
-	},
-
-	/* TR-069 (g2425g-cwmp through cortex.voice): settings, status, record */
-	cwmp() {
-		const st = this.voice;
-
-		if (!st?.cwmp?.installed)
-			return [ this.row(_('TR-069'), E('span', { 'class': 'u-muted' }, [ _('Not included in this firmware.') ])) ];
-
-		return [
-			voice.bar(),
-			...voice.management(st),
-			set.box(_('TR-069 Status'), 'server-cog', voice.session(st), null, 'mgmt-cwmp-status'),
-			set.box(_('Settings Pushed by the Provider'), 'list-checks', voice.record(st), null, 'mgmt-cwmp-record')
 		];
 	},
 
