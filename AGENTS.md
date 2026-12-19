@@ -448,6 +448,54 @@ users lose nothing. Easy to reverse.
     - curl one-liner: `uclient-fetch -q -O -
       https://raw.githubusercontent.com/sp4rkiop/luci-cortex-ui/main/scripts/cortex.sh | sh`
 
+28. **Dashboard chart rewrite (2026-12-19, commit `f04d775`, luci-app-cortex
+    r36).** Port of upstream 6a3ebee to the generic app (`chart.js`,
+    `dashboard.js`, `dash.css`, `app.css`). Throughput chart has the latency
+    strip and value legend; in the live fallback (no collectd) the range and
+    metric controls stay hidden behind the "Live · 5 min" tag. Verified on the
+    test router at desktop and mobile widths, no console errors.
+
+29. **Networks VPN addresses (2026-12-19, commit `a17fb82`, luci-app-cortex
+    r38).** `view/cortex/set/networks.js` shows VPN tunnel addresses instead of
+    `-`, plus the VPN-row routing fix. Verified on the test router with a
+    temporary WireGuard interface, then removed.
+
+30. **WiFi as the Internet connection (2026-12-19, commit `ffe598e`,
+    luci-app-cortex r39, cortex-chanai r5).** Full port of upstream 9193588,
+    adapted to the stripped tree (`setup.js` hunk N/A because the setup view is
+    removed; upstream tests skipped because `tests/` is stale).
+    - New `cortex/wifiwan.js` (scan/security mapping/staging/clash detection/LAN
+      move) and `cortex/wifiwanui.js` (form, scan UI, clash notice); `set.js`
+      gains `applyUnchecked()`; `view/cortex/set/internet.js` adds the port/WiFi
+      choice, `#wifi` route, drawer editor and Remove Connection; ACL grants
+      `iwinfo scan`; chanai `engine.uc`/`sys.uc` leave the uplink radio alone;
+      dashboard/devices/topology/overview/wifi/chanai show the WiFi uplink.
+    - Staging: station `wifi-iface` on the chosen radio + `wwan` DHCP interface
+      + `wwan6` on `@wwan` + both in the `wan` zone; clash notice uses live
+      interface addresses and stages a LAN move, applied unchecked.
+    - **Verified on the 25.12.6 test router:** a 5 GHz station joined the phone
+      hotspot and got DHCP; source-routed traffic passed through `phy1-sta0`;
+      WAN was cut for a primary-uplink test under a 180 s `ifup wan` watchdog
+      and the router + laptop stayed online through the WiFi uplink; Dashboard,
+      Internet, WiFi, Channel AI, Overview, Devices, Topology and Networks all
+      rendered with zero console/network errors; Internet at 390 px had no
+      horizontal overflow and the drawer fit; scan/pick/apply, short-key
+      validation and Remove Connection (with LuCI Changes -> Save & Apply)
+      worked end-to-end. `encOf`, `overlaps`, `clashes` and `moveTarget` were
+      checked in the page context.
+    - **Not exercised on hardware:** hidden-network join (typed/validation
+      only), DFS-channel association, Enterprise/WEP (delegated to LuCI), the
+      "Move LAN" button (logic only), IPv6 off, and WAN Mode join (no
+      cortex-multiwan on the router).
+    - **Radio quirk:** on this 25.12.6 build `wifi-scripts` sets hostapd
+      `start_disabled=1` on APs of a radio that carries a station. Same-radio
+      AP+STA self-join deadlocks, so an external AP is required. With a
+      station joined on channel 149 while radio1 was configured for 36, the
+      5 GHz AP did not broadcast; after removing the station it returned as
+      `OpenWrt` on channel 36. AP start-on-join was not fully exercised.
+    - Release `v25.12-2026-12-19` still holds older apks (app r34, chanai r4);
+      republish when releasing these commits.
+
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all
@@ -509,6 +557,15 @@ The production router. Login credentials live in `.local/router.md`, which is gi
   remove a package, never restart a service, never change Wi-Fi or WAN.
 - Do not disturb the network or the internet.
 - Before any write operation, stop and ask.
+
+**Lab router (`192.168.1.1`) exception:** it may be modified temporarily for
+verification; `10.0.0.1` stays strictly read-only. Never cut the lab router's
+WAN or default route without an independent internet path (e.g. the laptop's
+own Wi-Fi) and a timed auto-restore watchdog already running (e.g.
+`(sleep 180; ifup wan) </dev/null >/dev/null 2>&1 &`); confirm the watchdog
+exists before writing. Restore/clean up temporary config and confirm WAN and
+laptop internet afterward. Note the laptop prefers `Ethernet 2` (the lab link)
+over Wi-Fi by metric, so check the host default route as well as the router.
 
 Testing the theme itself needs a router running our build, which this one is not.
 Use it for **reference only**: how stock LuCI pages and third-party packages
