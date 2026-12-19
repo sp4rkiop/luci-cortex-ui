@@ -990,7 +990,7 @@ return view.extend({
 			}),
 			mw.pbr?.installed ? E('div', { 'class': 'u-kv' }, [
 				E('span', {}, [ _('Policy routing') ]),
-				E('span', {}, [ mw.pbr.enabled ? (mw.pbr.running ? _('Running') : _('Not running')) : _('Off') ])
+				E('span', {}, [ mw.pbr.enabled ? (mw.pbr.running ? _('Running') : _('Enabled')) : _('Off') ])
 			]) : '',
 			E('div', { 'class': 'u-slinks' }, [ E('a', { 'href': L.url('admin/settings/internet') }, [ _('Manage Multi-WAN') ]) ])
 		]);

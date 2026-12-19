@@ -168,7 +168,9 @@ function summary(set, st) {
 		])),
 		st.pbr.installed ? E('div', { 'class': 'u-kv' }, [
 			E('span', {}, [ _('Policy routing') ]),
-			E('span', {}, [ st.pbr.enabled ? (st.pbr.running ? _('Running') : _('Not running')) : _('Off'),
+			/* luci-app-pbr 1.2.2's rpcd status reports running=false on pbr 1.2.4,
+			   so running is only a bonus label and never shown as a fault */
+			E('span', {}, [ st.pbr.enabled ? (st.pbr.running ? _('Running') : _('Enabled')) : _('Off'),
 				st.pbr.policies.length ? ` · ${_('%d policies').format(st.pbr.policies.length)}` : '' ])
 		]) : ''
 	];
@@ -340,7 +342,15 @@ return baseclass.extend({
 		let mode = st.mode == 'balance' ? 'balance' : st.mode == 'off' ? 'off' : 'failover';
 		const msg = E('span', { 'class': 'u-ebar-msg', 'role': 'status' });
 		const body = E('div', {});
+		const clearMsg = () => {
+			if (msg.classList.contains('u-bad')) {
+				msg.className = 'u-ebar-msg';
+				dom.content(msg, '');
+			}
+		};
 
+		body.addEventListener('input', clearMsg);
+		body.addEventListener('change', clearMsg);
 		const stateText = () => {
 			if (!st.running) return [ 'triangle-alert', _('mwan3 is not running. Save & Apply or start the service on the router.') ];
 			const active = st.conns.filter((w) => w.enabled && st.isActive(w.name)).map((w) => data.netLabel(w.name));
@@ -471,7 +481,15 @@ return baseclass.extend({
 		const removed = [];
 		const msg = E('span', { 'class': 'u-ebar-msg', 'role': 'status' });
 		const body = E('div', {});
+		const clearMsg = () => {
+			if (msg.classList.contains('u-bad')) {
+				msg.className = 'u-ebar-msg';
+				dom.content(msg, '');
+			}
+		};
 
+		body.addEventListener('input', clearMsg);
+		body.addEventListener('change', clearMsg);
 		const targets = () => {
 			const list = [ ...new Set([ ...(wanNames || []), ...rows.map((r) => r.target).filter((x) => x && x != 'ignore'), 'ignore' ]) ];
 

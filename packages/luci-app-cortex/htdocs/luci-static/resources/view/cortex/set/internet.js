@@ -298,7 +298,7 @@ return view.extend({
 
 		dom.content(this.root, [
 			...wwui.clashBoxes(Object.values(this.live)),
-			set.box(null, null, set.table(cols, wans, (s) => this.edit(s)), [ [ _('Create New'), () => this.edit(null) ] ]),
+			set.box(null, null, set.table(cols, wans, (s) => this.edit(s)), [ [ _('Create New'), () => this.edit(null) ], [ _('Advanced Interfaces'), L.url('admin/network/network') ] ]),
 			/* native multi-WAN (package mwan3) and policy routing (package pbr) */
 			mw?.installed ? E('div', { 'id': 'u-mwan3' }, set.box(_('Multi-WAN'), 'split',
 				mwan3.settings(set, mw, reloadMw, wanNames), null, 'internet-mwan3')) : '',
