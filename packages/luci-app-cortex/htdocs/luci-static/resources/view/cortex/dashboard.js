@@ -767,11 +767,16 @@ return view.extend({
 	},
 
 	/* the range switch and metric belong to collectd history; the live window
-	   has neither, so it shows a "Live" tag instead */
+	   has neither, so it shows a "Live" tag instead. The latency series has no
+	   data in the live window, so its legend chip goes too. */
 	setLive(live) {
 		this.rangeCap.hidden = live;
 		this.metricMenu.hidden = live;
 		this.liveTag.hidden = !live;
+		const lat = this.chart?.legend?.children?.[2];
+
+		if (lat)
+			lat.hidden = live;
 	},
 
 	/* the history plus one live point: the 500 ms samples since its last row */
@@ -870,7 +875,7 @@ return view.extend({
 
 		dom.content(this.console, [
 			E('section', { 'class': 'u-box u-console' }, [
-				E('div', { 'class': 'u-dident' }, [ cui.glyph('gateway'), E('strong', {}, [ b.hostname || '?' ]) ]),
+				E('div', { 'class': 'u-dident' }, [ cui.glyph('gateway'), E('strong', {}, [ b.model || b.hostname || '?' ]) ]),
 				E('div', { 'class': 'u-chain' }, [
 					chainItem('router', 1, _('Gateway')),
 					E('i', { 'class': 'u-chain-l' }),

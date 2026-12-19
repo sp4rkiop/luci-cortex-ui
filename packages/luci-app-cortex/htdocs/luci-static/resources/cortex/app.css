@@ -429,6 +429,10 @@ a.u-port:hover { color: #fff; filter: brightness(1.1); }
 .u-sw { background: var(--c); }
 .u-cap-sm > * { height: 24px; padding: 0 10px; font-size: 11px; }
 .u-dash .u-chart-bar .u-cap-sm > * { height: 32px; padding: 0 8px; font-size: 13px; }
+/* the range switch and legend chips carry an author display, so the hidden
+   attribute needs an explicit rule to take them out (the live fallback hides
+   the range switch and the data-less latency chip) */
+.u-chart-bar .u-cap[hidden], .u-ins-ranges .u-cap[hidden], .u-cx-chip[hidden] { display: none; }
 .u-chart-box { min-height: 220px; }
 .u-chart-box > .u-empty { min-height: 220px; padding: 24px; }
 .u-dlat {
