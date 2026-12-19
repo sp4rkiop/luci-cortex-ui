@@ -49,7 +49,8 @@ return view.extend({
 
 		const ssids = {};
 
-		uci.sections('wireless', 'wifi-iface').forEach((s) => (ssids[s.ssid || '?'] ??= []).push(s));
+		/* a station is the WiFi Internet connection (Settings › Internet), not a WiFi network of this router */
+		uci.sections('wireless', 'wifi-iface').filter((s) => s.mode != 'sta').forEach((s) => (ssids[s.ssid || '?'] ??= []).push(s));
 
 		const servers = wg.servers();
 
@@ -57,10 +58,8 @@ return view.extend({
 			set.box(_('WiFi'), 'wifi', set.table([
 				[ _('Name'), (l) => l[0].ssid || '?' ],
 				[ _('Network'), (l) => L.toArray(l[0].network).map(data.netLabel).join(', ') ],
-				/* match the live interface by its UCI section, not by ssid/mode:
-				 * once an AP is up, iwinfo overwrites w.mode ("Master") and
-				 * w.ssid with runtime values, so ssid/mode comparisons fail
-				 * (as the WiFi page does, wifi.js) */
+				/* match the live interface by its UCI section, not by ssid:
+				 * once an AP is up, iwinfo overwrites w.ssid with runtime values */
 				[ _('Broadcasting APs'), (l) => wireless?.wifaces ? ((l[0].mode || 'ap') == 'ap' &&
 					wireless.wifaces.some((w) => w.up && l.some((s) => s['.name'] == w.section)) ? 1 : 0) : null ],
 				[ _('Radio Band'), (l) => E('span', { 'class': 'u-chips-ro' }, l.map((s) => set.chip(data.BAND[radios[s.device]?.band] || s.device, s.disabled == '1' ? 'off' : ''))) ],

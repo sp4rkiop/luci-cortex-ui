@@ -1036,6 +1036,8 @@ return view.extend({
 		if (!ui)
 			return;
 
+		/* a WiFi uplink: the station's link to the network it joined */
+		const sta = s.uplink.kind == 'wifi' ? s.uplink.wifi : null;
 		const isp = this.isp?.enabled && this.isp.name ? this.isp : null;
 		const title = `${isp?.name || _('Internet')} (${data.netLabel(ui.interface)})`;
 		const body = E('div', {}, [ cui.section(null, [ E('span', { 'class': 'u-muted' }, [ _('Loading…') ]) ]) ]);
@@ -1071,11 +1073,11 @@ return view.extend({
 			const passing = up24.length && up24.every((v) => v >= HEALTHY_PCT);
 
 			dom.content(body, [
-				cui.section(_('Wired Connectivity Details'), cui.kv([
+				cui.section(sta ? _('WiFi Connectivity Details') : _('Wired Connectivity Details'), cui.kv([
 					[ _('Connection Status'), ui.up ? ok(_('Online')) : E('span', { 'class': 'u-bad' }, [ _('Offline') ]) ],
 					[ _('Service Provider'), isp ? this.ispTag(isp) : '-' ],
 					[ _('Interface'), data.netLabel(ui.interface) ],
-					[ _('Port'), E('a', { 'href': L.url('admin/settings/internet') }, [ lower.name || ui.device || '-' ]) ],
+					[ sta ? _('WiFi Network') : _('Port'), E('a', { 'href': L.url('admin/settings/internet') }, [ sta ? `${sta.ssid || '-'} · ${sta.radio?.band || ''}` : (lower.name || ui.device || '-') ]) ],
 					[ _('Protocol'), (ui.proto || '-').toUpperCase() ],
 					[ _('IPv4 Address'), this.addr((ui['ipv4-address'] || [])[0]?.address, 4) ],
 					[ _('IPv6 Address'), this.addr(ip6, 6, true) ]
@@ -1087,7 +1089,11 @@ return view.extend({
 					[ win.full ? _('Internet Uptime (24h)') : _('Internet Uptime (%s)').format(win.range || '-'), uptime24 == null ? '-' : `${+uptime24.toFixed(2)}%` ],
 					[ _('Connected For'), ui.uptime ? data.fmtDuration(ui.uptime) : '-' ]
 				]), { extra: level ? E('span', { 'class': level == 'good' ? 'u-dok' : 'u-dwarn' }, [ latency.fmt.label(level) ]) : null }),
-				cui.section(_('Physical & Link Details'), cui.kv([
+				sta ? cui.section(_('Physical & Link Details'), cui.kv([
+					[ _('Signal'), sta.signal != null ? `${sta.signal} dBm${data.signalLevel(sta.signal) ? ` · ${data.signalLevel(sta.signal).word}` : ''}` : '-' ],
+					[ _('Channel'), sta.channel ?? '-' ],
+					[ _('Link Rate'), sta.link?.rx?.rate ? `${data.fmtKbit(sta.link.rx.rate)} / ${data.fmtKbit(sta.link.tx?.rate)}` : '-' ]
+				])) : cui.section(_('Physical & Link Details'), cui.kv([
 					[ _('Speed'), lower.speed ? ok(lower.speed) : '-' ],
 					[ _('Duplex'), lower.duplex || '-' ]
 				])),

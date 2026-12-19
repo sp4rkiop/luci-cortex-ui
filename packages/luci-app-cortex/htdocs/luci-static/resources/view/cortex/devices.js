@@ -174,6 +174,7 @@ return view.extend({
 			version: b.release ? b.release.description : null,
 			ip: lan ? (lan['ipv4-address'] || [])[0]?.address : null,
 			uplink: gw ? [ gw.via, gw.tech ].filter(Boolean).join(' ') :
+				s.uplink?.kind == 'wifi' ? [ _('WiFi'), s.uplink.wifi?.ssid ].filter(Boolean).join(' · ') :
 				s.uplink?.kind == 'wan' ? _('WAN') : null,
 			parent: gw ? gw.display : null,
 			ch2: ch(band(data.BAND['2g'])),
