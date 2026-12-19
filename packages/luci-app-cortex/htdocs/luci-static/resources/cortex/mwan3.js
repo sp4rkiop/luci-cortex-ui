@@ -30,9 +30,11 @@ const PBR_PROTO = [ [ '', _('Any') ], [ 'tcp', 'TCP' ], [ 'udp', 'UDP' ], [ 'tcp
 
 let haveP;
 
-/* the optional configs loaded once per page; the flags say which exist */
+/* the optional configs loaded once per page; the flags say which exist.
+   network is loaded too: pages like the dashboard do not load it themselves
+   and the mwan3 connection list needs it */
 function have() {
-	return haveP ??= data.loadOpt([ 'mwan3', 'pbr' ]).then((l) => ({ mwan3: l.indexOf('mwan3') >= 0, pbr: l.indexOf('pbr') >= 0 }));
+	return haveP ??= data.loadOpt([ 'network', 'mwan3', 'pbr' ]).then((l) => ({ mwan3: l.indexOf('mwan3') >= 0, pbr: l.indexOf('pbr') >= 0 }));
 }
 
 const sec = (n) => uci.get('mwan3', n);
