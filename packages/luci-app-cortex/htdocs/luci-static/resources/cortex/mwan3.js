@@ -28,6 +28,12 @@ const NAME = /^[A-Za-z0-9_]{1,15}$/;
 const MODE = { failover: _('Failover'), balance: _('Load balance'), off: _('Primary only') };
 const PBR_PROTO = [ [ '', _('Any') ], [ 'tcp', 'TCP' ], [ 'udp', 'UDP' ], [ 'tcp udp', _('TCP and UDP') ], [ 'icmp', 'ICMP' ] ];
 
+/* the (i) bubble that carries a block's description instead of showing it */
+function infoTip(text) {
+	return E('button', { 'type': 'button', 'class': 'u-help-trigger', 'data-tip': text,
+		'aria-label': _('Help') }, [ data.icon('info') ]);
+}
+
 let haveP;
 
 /* the optional configs loaded once per page; the flags say which exist.
@@ -361,6 +367,11 @@ return baseclass.extend({
 
 		if (mode == 'balance') toPct();
 		const msg = E('span', { 'class': 'u-ebar-msg', 'role': 'status' });
+		/* load balance: the percent inputs must add up to 100 before saving */
+		const warn = E('div', { 'class': 'u-ebar-msg u-bad', 'role': 'alert', 'hidden': '' });
+		const modeTip = [ _('Failover: one WAN at a time in priority order; the next healthy WAN takes over if it fails.'),
+			_('Load balance: new connections are shared across the selected WANs by weight (percent).'),
+			_('Primary only: all traffic uses the primary WAN; no failover or balancing.') ].join(' ');
 		const body = E('div', {});
 		const clearMsg = () => {
 			if (msg.classList.contains('u-bad')) {
@@ -421,9 +432,26 @@ return baseclass.extend({
 			});
 		} }, [ _('Save') ]);
 
+		/* load balance: the percent inputs must add up to 100 before saving */
+		const syncWarn = () => {
+			const total = rows.filter((r) => r.on).reduce((n, r) => n + (+r.weight || 1), 0);
+
+			if (mode == 'balance' && total != 100) {
+				dom.content(warn, _('The total percentage must add up to 100%% (currently %d%%).').format(total));
+				warn.hidden = false;
+				save.disabled = true;
+			}
+			else {
+				warn.hidden = true;
+				save.disabled = false;
+			}
+		};
+
 		const draw = () => {
 			const stTxt = stateText();
 			const c = checked();
+
+			syncWarn();
 
 			/* the primary must be one of the checked WANs */
 			if (mode == 'off' && !c.some((r) => r.name == primary))
@@ -446,7 +474,7 @@ return baseclass.extend({
 				mode == 'balance' ? [ _('Weight'), (r) => E('span', { 'class': 'u-mw-pct' }, [
 					E('input', { 'type': 'number', 'min': 1, 'max': 100, 'class': 'cbi-input-text', 'style': 'width:5em',
 						'value': r.weight, 'aria-label': _('Weight for %s (percent)').format(data.netLabel(r.name)),
-						'input': (ev) => { r.weight = Math.max(1, Math.min(100, +ev.target.value || 1)); } }),
+						'input': (ev) => { r.weight = Math.max(1, Math.min(100, +ev.target.value || 1)); syncWarn(); } }),
 					'%'
 				]) ] : null,
 				[ _('Use'), (r) => {
@@ -479,17 +507,11 @@ return baseclass.extend({
 				E('div', { 'class': `u-sinfo${stTxt[0] == 'triangle-alert' ? ' warn' : ''}` }, [ data.icon(stTxt[0]), E('span', {}, [ stTxt[1] ]) ]),
 				E('div', { 'class': 'u-form' }, [
 					E('div', { 'class': 'u-frow' }, [
-						E('div', { 'class': 'u-flabel' }, [ _('Mode') ]),
-						E('div', { 'class': 'u-fctl' }, [
-							sel,
-							E('div', { 'class': 'u-fhelp u-mw-help' }, [
-								E('div', {}, [ _('Failover: one WAN at a time in priority order; the next healthy WAN takes over if it fails.') ]),
-								E('div', {}, [ _('Load balance: new connections are shared across the selected WANs by weight (percent).') ]),
-								E('div', {}, [ _('Primary only: all traffic uses the primary WAN; no failover or balancing.') ])
-							])
-						])
+						E('div', { 'class': 'u-flabel' }, [ _('Mode'), infoTip(modeTip) ]),
+						E('div', { 'class': 'u-fctl' }, [ sel ])
 					]),
 					E('div', { 'class': 'u-mw-tbl' }, [ table ]),
+					warn,
 					mode == 'off' ? E('div', { 'class': 'u-frow' }, [
 						E('div', { 'class': 'u-flabel' }, [ _('Primary WAN') ]),
 						E('div', { 'class': 'u-fctl' }, [ primarySel ])
@@ -610,11 +632,8 @@ return baseclass.extend({
 			dom.content(body, [
 				E('div', { 'class': 'u-form' }, [
 					E('div', { 'class': 'u-frow' }, [
-						E('div', { 'class': 'u-flabel' }, [ _('Policy routing') ]),
-						E('div', { 'class': 'u-fctl' }, [
-							sw,
-							E('div', { 'class': 'u-fhelp' }, [ _('Send chosen devices, destinations or ports through a specific WAN; "Ignore" excludes them. With strict enforcement (the default), matching traffic is dropped while the target WAN is down.') ])
-						])
+						E('div', { 'class': 'u-flabel' }, [ _('Policy routing'), infoTip(_('Send chosen devices, destinations or ports through a specific WAN; "Ignore" excludes them. With strict enforcement (the default), matching traffic is dropped while the target WAN is down.')) ]),
+						E('div', { 'class': 'u-fctl' }, [ sw ])
 					]),
 					E('div', { 'class': 'u-mw-tbl' }, [ table ]),
 					E('div', { 'class': 'u-slinks' }, [ add ]),

@@ -296,6 +296,35 @@ return view.extend({
 		const mwWans = [ ...new Set([ ...wanNames, ...((mw?.conns || []).filter((w) => w.enabled).map((w) => w.name)) ]) ];
 		const reloadMw = () => mwan3.status().then((m) => { this.mw = m; this.list(); });
 
+		/* Gateway Ports: a tile per port (active / WAN / disconnected, the
+		   uplink marked) above the table, whose Connection cell names the
+		   provider on WAN ports */
+		const upDev = gw?.iface?.l3_device || gw?.iface?.device || null;
+		const tileCls = (p) => p.up ? (wanOf(p.device).length ? 'u-gp-w' : 'u-gp-on') : 'u-gp-off';
+		const tileNo = (p) => p.label.replace(/^.*?(\d+)(?!.*\d)/, '$1') || p.label;
+		const portTip = (p) => {
+			const wa = wanOf(p.device).filter((x) => x != p.label);
+
+			return `${p.label}${wa.length ? ` · ${wa.join(', ')}` : ''} · ${p.up ? data.linkSpeed(p.speed) : _('Not connected')}`;
+		};
+		const ispTag = (isp) => {
+			const img = E('img', { 'class': 'u-isp-logo', 'alt': '', 'referrerpolicy': 'no-referrer', 'loading': 'lazy', 'width': 16, 'height': 16, 'src': data.ispLogo(isp.asn) });
+
+			img.addEventListener('error', () => img.remove());
+			return E('span', { 'class': 'u-isp' }, [ isp.asn ? img : '', isp.name ]);
+		};
+		const portTiles = E('div', { 'class': 'u-gp-tiles' }, [
+			...portRows.map((p) => E('span', { 'class': `u-gp-t ${tileCls(p)}${p.device == upDev ? ' up' : ''}`,
+				'data-tip': portTip(p) },
+				[ tileNo(p) ])),
+			E('div', { 'class': 'u-gp-leg' }, [
+				E('span', { 'class': 'u-gp-l u-gp-on' }, [ _('Active') ]),
+				E('span', { 'class': 'u-gp-l u-gp-w' }, [ _('WAN') ]),
+				E('span', { 'class': 'u-gp-l u-gp-off' }, [ _('Disconnected') ]),
+				E('span', { 'class': 'u-gp-l up' }, [ '^', _('Uplink') ])
+			])
+		]);
+
 		dom.content(this.root, [
 			...wwui.clashBoxes(Object.values(this.live)),
 			set.box(null, null, set.table(cols, wans, (s) => this.edit(s)), [ [ _('Create New'), () => this.edit(null) ], [ _('Advanced Interfaces'), L.url('admin/network/network') ] ]),
@@ -308,11 +337,18 @@ return view.extend({
 			this.mwan && !mw?.configured ? E('div', { 'id': 'u-multiwan' }, set.box(_('WAN Mode'), 'split', multiwan.settings(set, this.mwan,
 				() => multiwan.status().then((m) => { this.mwan = m; this.list(); })), null, 'internet-multiwan')) : '',
 			E('div', { 'class': 'u-it-ports' }, [
+				portTiles,
 				set.table([
-					[ _('Port'), (p) => p.label ],
+					[ _('Port'), (p) => E('span', { 'class': 'u-gp-cell' }, [ E('i', { 'class': `u-gp-dot ${tileCls(p)}` }), p.label ]) ],
 					[ _('WAN Assignment'), (p) => wanOf(p.device).join(', ') || null ],
 					[ _('Speed'), (p) => p.up ? data.linkSpeed(p.speed) : null ],
-					[ _('Connection'), (p) => p.up ? _('Connected') : _('Not Connected') ]
+					[ _('Connection'), (p) => {
+						if (!p.up)
+							return _('Not Connected');
+						const isp = wanOf(p.device).map((n) => this.ispOf({ '.name': n, device: p.device }, true)).filter(Boolean)[0];
+
+						return isp ? ispTag(isp) : _('Connected');
+					} ]
 				], portRows),
 				E('div', { 'class': 'u-frow' }, [ E('div', { 'class': 'u-flabel' }, [ _('Flow Control') ]), fc ]),
 				E('div', { 'class': 'u-frow' }, [ E('div', { 'class': 'u-flabel' }, [ _('Automatic Speed Test') ]), E('span', { 'class': 'u-it-fc' }, [

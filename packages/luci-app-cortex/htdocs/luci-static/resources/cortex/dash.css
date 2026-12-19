@@ -17,9 +17,10 @@
 .u-dash .u-console .u-chain-i .cx-icon { width: 18px; height: 18px; color: var(--u-blue); }
 .u-dash .u-console .u-kv { min-height: 28px; }
 .u-mw-v { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
-.u-mw-v .u-isp-logo { flex: none; width: 16px; height: 16px; object-fit: contain; }
-.u-mw-v .u-isp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.u-mw-ip { display: block; font-size: 11px; line-height: 14px; color: var(--u-t3); }
+/* active-WAN tabs in the console card */
+.u-wtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.u-wtab { padding: 4px 12px; border: 0; border-radius: 999px; background: var(--u-tint-2); color: var(--u-t2); font-size: 12px; line-height: 16px; cursor: pointer; }
+.u-wtab.on { background: var(--u-blue); color: #fff; }
 .u-dash .u-console .u-kv > :first-child { color: var(--u-t1); }
 .u-dash .u-console .u-kv > :last-child { color: var(--u-t2); white-space: nowrap; }
 .u-dsep { margin: 6px 0; border-top: 1px solid var(--u-div); }

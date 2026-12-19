@@ -186,11 +186,6 @@ return view.extend({
 			E('div', { 'class': 'u-hw-h' }, [ _('Router health') ]),
 			this.hwBody
 		]);
-		this.mwBody = E('div');
-		this.mwCard = E('section', { 'class': 'u-box u-console', 'hidden': '' }, [
-			E('div', { 'class': 'u-hw-h' }, [ _('Multi-WAN') ]),
-			this.mwBody
-		]);
 
 		/* a speed test borrows the throughput row and its sparkline */
 		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; } });
@@ -291,7 +286,6 @@ return view.extend({
 			if (this.updateSources())
 				this.history();
 			this.draw();
-			this.drawMultiWan();
 		}), 30);
 		/* data.poll: these were all fetched just now (load(), above) */
 		data.poll(() => this.history(), 60);
@@ -303,14 +297,13 @@ return view.extend({
 				this.drawRouterHealth();
 			}
 			this.mw = mw;
-			this.drawMultiWan();
+			this.pollWanRates();
 		}), 5);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
 			this.latSt = l || this.latSt;
 			this.uptime();
 			this.draw();
-			this.drawMultiWan();
 		}), 300);
 		this.ispWait();
 
@@ -913,6 +906,25 @@ return view.extend({
 				five ? E('span', { 'class': `u-wspeed-w dfs${dfs ? '' : ' na'}`, 'data-tip': dfs ? _('DFS channels in use') : _('DFS channels are not available on this radio') }, [ 'DFS' ]) : '' ]);
 		};
 
+		/* active-WAN tabs (mwan3): the console card follows the selected WAN */
+		const mw = this.mw;
+		const conns = mw?.configured ? mw.conns.filter((w) => w.enabled) : [];
+		const tabs = conns.length >= 2;
+		const isUp = (n) => !!ui && (n == ui.interface || `${n}_6` == ui.interface);
+
+		if (tabs)
+			this.loadWanIsp(conns.map((w) => w.name));
+		if (!conns.some((w) => w.name == this.wanSel))
+			this.wanSel = (conns.filter((w) => isUp(w.name))[0] || conns[0])?.name || null;
+		const sel = this.wanSel;
+		const selW = tabs ? conns.filter((w) => w.name == sel)[0] : null;
+		const selIface = selW ? ((this.snap?.ifaces || []).filter((i) => i.interface == selW.name)[0] || ui) : ui;
+		const selIp4 = selW ? (selIface?.['ipv4-address'] || [])[0]?.address : ip4;
+		const selIp6 = selW ? this.uplinkIp6(s, selIface) : ip6;
+		const selIsp = selW ? ((isUp(selW.name) && isp) || [ selW.name, `${selW.name}_6`, `${selW.name}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0] || null) : isp;
+		const selUp = !selW || isUp(selW.name);
+		this.wanRateEl = selUp ? null : E('span', {}, [ this.rateText(sel) ]);
+
 		dom.content(this.console, [
 			E('section', { 'class': 'u-box u-console' }, [
 				E('div', { 'class': 'u-dident' }, [ cui.glyph('gateway'), E('strong', {}, [ b.model || b.hostname || '?' ]) ]),
@@ -931,26 +943,39 @@ return view.extend({
 					[ `${rel.distribution || 'OpenWrt'} ${rel.version || ''}`.trim(), E('span', { 'data-tip': rel.revision || null }, [ owRev || '-' ]) ]
 				])),
 				E('div', { 'class': 'u-dsep' }),
+				tabs ? E('div', { 'class': 'u-wtabs' }, conns.map((w) => E('button', {
+					'type': 'button', 'class': `u-wtab${w.name == sel ? ' on' : ''}`, 'aria-pressed': String(w.name == sel),
+					'data-tip': w.online ? _('Online') : w.status || null,
+					'click': () => { this.wanSel = w.name; this.draw(); }
+				}, [ data.netLabel(w.name) ]))) : '',
 				E('div', {}, cui.kv([
 					/* the ISP (logo and name) in place of the globe and interface, once known */
-					[ E('a', { 'class': 'u-dwan', 'href': L.url('admin/settings/internet'), 'click': (ev) => { if (ui) { ev.preventDefault(); this.ispPanel(); } },
-						'data-tip': ui && isp ? `${data.netLabel(ui.interface)} · AS${+isp.asn}` : null },
-						ui && isp ? [ this.ispTag(isp) ] : [ cui.icon('globe'), ui ? data.netLabel(ui.interface) : _('Internet') ]),
-						ui ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]) ],
-					[ _('IPv4 Address'), this.addr(ip4, 4) ],
-					[ _('IPv6 Address'), this.addr(ip6, 6, true) ],
+					[ E('a', { 'class': 'u-dwan', 'href': L.url('admin/settings/internet'), 'click': (ev) => { if (ui && selUp) { ev.preventDefault(); this.ispPanel(); } },
+						'data-tip': selIface && selIsp ? `${data.netLabel(selIface.interface)} · AS${+selIsp.asn}` : null },
+						selIface && selIsp ? [ this.ispTag(selIsp) ] : [ cui.icon('globe'), selIface ? data.netLabel(selIface.interface) : _('Internet') ]),
+						selUp ? (selIface ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]))
+							: E('span', { 'class': 'u-mw-v' }, [
+								data.chip(selW.online ? _('Online')
+									: selW.status == 'connecting' || selW.status == 'disconnecting' ? _('Connecting') : _('Offline'),
+									selW.online ? 'ok' : selW.status == 'connecting' || selW.status == 'disconnecting' ? 'warn' : 'bad'),
+								mw.isPrimary(selW.name) ? data.chip(_('Primary'), 'info') : '',
+								mw.isActive(selW.name) ? data.chip(_('Active'), 'ok') : ''
+							]) ],
+					[ _('IPv4 Address'), this.addr(selIp4, 4) ],
+					[ _('IPv6 Address'), this.addr(selIp6, 6, true) ],
 					[ this.monthly ? _('Monthly Data Usage') : since ? _('Data Usage since %s').format(since) : _('Data Usage'),
-						haveNlbw ? E('span', { 'data-tip': _('Traffic to and from outside the local networks in the current bandwidth monitor period (nlbwmon).') }, [ data.fmtBytes(usage) ]) : '-' ],
-					this.testing ? [ _('Speed Test'), this.speed.values ] :
-						[ _('Throughput'), E('span', { 'data-tip': this.dev ? _('Live, from the hardware counters of %s (%s)').format(this.dev.name, this.dev.label) : null }, [ this.liveEl ]) ]
+						!selUp ? E('span', { 'data-tip': _('The bandwidth monitor totals cover the whole router, not a single WAN.') }, [ '-' ]) :
+							haveNlbw ? E('span', { 'data-tip': _('Traffic to and from outside the local networks in the current bandwidth monitor period (nlbwmon).') }, [ data.fmtBytes(usage) ]) : '-' ],
+					this.testing && selUp ? [ _('Speed Test'), this.speed.values ] :
+						selUp ? [ _('Throughput'), E('span', { 'data-tip': this.dev ? _('Live, from the hardware counters of %s (%s)').format(this.dev.name, this.dev.label) : null }, [ this.liveEl ]) ]
+							: [ _('Throughput'), this.wanRateEl ]
 				])),
-				this.dev || this.testing ? this.sparkEl : '',
-				this.testing ? this.speed.info : '',
-				this.latency.bar,
-				this.speed.node
+				selUp && (this.dev || this.testing) ? this.sparkEl : '',
+				selUp && this.testing ? this.speed.info : '',
+				selUp ? this.latency.bar : '',
+				selUp ? this.speed.node : ''
 			]),
 			this.hwCard,
-			this.mwCard,
 			s.radios.length ? E('section', { 'class': 'u-box u-console' }, [
 				E('a', { 'class': 'u-kv u-wspeed-h', 'href': L.url('admin/settings/wifi') }, [ E('span', {}, [ _('Default WiFi Speeds') ]),
 					E('span', {}, [ _('Per Radio'), cui.icon('chevron-right') ]) ]),
@@ -963,61 +988,49 @@ return view.extend({
 
 		dashw.draw(this);
 		this.drawRouterHealth();
-		this.drawMultiWan();
 	},
 
-	/* Multi-WAN strip in the console column (mwan3, only when configured) */
-	drawMultiWan() {
-		const mw = this.mw;
-		const show = !!(mw && mw.configured);
-
-		if (!this.mwCard)
-			return;
-		this.mwCard.hidden = !show;
-		if (!show)
-			return;
-
-		const conns = mw.conns.filter((w) => w.enabled);
+	/* live rates for the WANs the console tabs show besides the uplink */
+	pollWanRates() {
 		const up = this.snap?.uplink?.iface?.interface;
-		const uplink = (n) => !!up && (n == up || `${n}_6` == up);
+		const conns = (this.mw?.configured ? this.mw.conns.filter((w) => w.enabled) : [])
+			.filter((w) => up && w.name != up && `${w.name}_6` != up);
+		const devs = conns.map((w) => {
+			const i = (this.snap?.ifaces || []).filter((x) => x.interface == w.name)[0];
 
-		this.loadWanIsp(conns.map((w) => w.name));
+			return i?.l3_device || i?.device || null;
+		});
 
-		dom.content(this.mwBody, [
-			E('div', { 'class': 'u-kv' }, [ E('span', {}, [ _('Mode') ]), E('span', {}, [ mwan3.MODE[mw.mode] || mw.mode ]) ]),
-			...conns.map((w) => {
-				const tag = mw.isPrimary(w.name) ? data.chip(_('Primary'), 'info')
-					: mw.isActive(w.name) ? data.chip(_('Active'), 'ok') : null;
-				const wait = w.status == 'connecting' || w.status == 'disconnecting';
-				const isp = (uplink(w.name) && this.isp?.name ? this.isp : null)
-					|| [ w.name, `${w.name}_6`, `${w.name}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0] || null;
-				const logo = isp?.asn ? E('img', { 'class': 'u-isp-logo', 'alt': '', 'referrerpolicy': 'no-referrer', 'loading': 'lazy',
-					'width': 16, 'height': 16, 'src': data.ispLogo(isp.asn) }) : null;
-				const iface = (this.snap?.ifaces || []).filter((i) => i.interface == w.name)[0];
-				const ip = (iface?.['ipv4-address'] || [])[0]?.address;
+		if (!devs.some(Boolean))
+			return;
 
-				if (logo)
-					logo.addEventListener('error', () => logo.remove());
+		Promise.all(devs.map((d) => d ? data.devStatus(d) : null)).then((all) => {
+			const now = Date.now(), prev = this.wanPrev || {};
 
-				return E('div', { 'class': 'u-kv' }, [
-					E('span', {}, [
-						data.netLabel(w.name),
-						ip ? E('span', { 'class': 'u-mw-ip' }, [ ip ]) : ''
-					]),
-					E('span', { 'class': 'u-mw-v' }, [
-						logo || '',
-						isp?.name ? E('span', { 'class': 'u-isp-name', 'data-tip': isp.asn ? `AS${+isp.asn}` : null }, [ isp.name ]) : '',
-						tag || '', tag ? ' ' : '',
-						data.chip(w.online ? _('Online') : wait ? _('Connecting') : _('Offline'), w.online ? 'ok' : wait ? 'warn' : 'bad')
-					])
-				]);
-			}),
-			mw.pbr?.installed ? E('div', { 'class': 'u-kv' }, [
-				E('span', {}, [ _('Policy routing') ]),
-				E('span', {}, [ mw.pbr.enabled ? (mw.pbr.running ? _('Running') : _('Enabled')) : _('Off') ])
-			]) : '',
-			E('div', { 'class': 'u-slinks' }, [ E('a', { 'href': L.url('admin/settings/internet') }, [ _('Manage Multi-WAN') ]) ])
-		]);
+			this.wanRate = this.wanRate || {};
+			conns.forEach((w, i) => {
+				const d = devs[i], st = all[i], rx = st?.statistics?.rx_bytes, tx = st?.statistics?.tx_bytes;
+
+				if (!d || rx == null || tx == null)
+					return;
+				const p = prev[d];
+
+				if (p && now > p.t)
+					this.wanRate[w.name] = [ Math.max(0, (rx - p.rx) / ((now - p.t) / 1000)), Math.max(0, (tx - p.tx) / ((now - p.t) / 1000)) ];
+				prev[d] = { t: now, rx, tx };
+			});
+			this.wanPrev = prev;
+
+			if (this.wanRateEl && this.wanSel)
+				dom.content(this.wanRateEl, this.rateText(this.wanSel));
+		});
+	},
+
+	rateText(n) {
+		const r = this.wanRate?.[n];
+
+		return r ? [ E('span', { 'class': 'u-down' }, [ `↓ ${data.fmtRate(r[0])}` ]), ' ',
+			E('span', { 'class': 'u-up' }, [ `↑ ${data.fmtRate(r[1])}` ]) ] : '-';
 	},
 
 	/* the other WANs' ISP names: once per WAN set, asked again while a lookup runs */
@@ -1034,7 +1047,7 @@ return view.extend({
 		const ask = () => L.resolveDefault(callIspWans(names), null).then((w) => {
 			if (w)
 				this.ispW = w.wans || {};
-			this.drawMultiWan();
+			this.draw();
 			return w;
 		});
 
