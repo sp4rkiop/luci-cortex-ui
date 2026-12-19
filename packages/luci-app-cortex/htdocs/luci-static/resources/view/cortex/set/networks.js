@@ -55,9 +55,10 @@ return view.extend({
 		return this.root;
 	},
 
-	/* local networks: not loopback, not an upstream, VPN or tunnel
-	   protocol, not in the wan zone (cortex/set.js lans()) */
-	nets: () => set.lans(),
+	/* local networks: not loopback, not an upstream or tunnel, not in the wan
+	   zone (cortex/set.js lans()), plus VPN tunnels so their own address shows
+	   instead of "-" */
+	nets: () => set.lans().concat(uci.sections('network', 'interface').filter((s) => set.VPN_PROTO.test(s.proto || ''))),
 
 	/* the network whose subnet holds this browser's address (cx-remote), else the page's host */
 	sessNet() {
@@ -95,6 +96,17 @@ return view.extend({
 	tail(s, fam) {
 		const dev = this.live[s['.name']]?.l3_device || this.live[s['.name']]?.device || s.device;
 
+		/* a VPN tunnel (WireGuard, AmneziaWG…): this router's own address on
+		   it, live from netifd, else as configured (option addresses, not
+		   ipaddr, so sub() finds nothing) */
+		if (set.VPN_PROTO.test(s.proto || '')) {
+			const v6 = (x) => data.isIp6(String(x).split('/')[0]);
+			const live = this.live[s['.name']]?.[fam == 4 ? 'ipv4-address' : 'ipv6-address'] || [];
+			const own = live.length ? live.map((x) => `${x.address}/${x.mask}`) :
+				L.toArray(s.addresses).filter((x) => fam == 4 ? !v6(x) : v6(x));
+
+			return own.length ? E('span', { 'data-tip': _('This router\'s address on the tunnel') }, [ own.join(', ') ]) : null;
+		}
 		if (String(dev || '').indexOf(TAILSCALE_DEV) != 0) return null;
 		const a = ((this.devs[dev] || {})[fam == 4 ? 'ipaddrs' : 'ip6addrs'] || []).map((x) => x.address).filter((x) => !data.isLinkLocal(x))[0];
 
@@ -129,7 +141,7 @@ return view.extend({
 				[ _('DHCP'), (s) => { const d = set.dhcpOf(s['.name']); return d && d.ignore != '1' ? _('Server') : _('None'); }, 'u-nwc-d' ],
 				[ _('IP Leases'), (s) => { const p = this.pool(s, set.dhcpOf(s['.name'])); return p ? `${p.used} / ${p.size}` : null; }, 'u-nwc-l' ],
 				[ _('Available'), (s) => { const p = this.pool(s, set.dhcpOf(s['.name'])); return p ? String(p.size - p.used) : null; }, 'u-nwc-a' ]
-			].filter(Boolean), this.nets(), (s) => this.edit(s), _('No local networks.')), [ [ _('Create New'), () => this.edit(null) ], [ _('Manage'), L.url('admin/network/network') ] ]),
+			].filter(Boolean), this.nets(), (s) => set.VPN_PROTO.test(s.proto || '') ? (window.location = L.url('admin/network/network')) : this.edit(s), _('No local networks.')), [ [ _('Create New'), () => this.edit(null) ], [ _('Manage'), L.url('admin/network/network') ] ]),
 			vm && !vm.filtering && vids ? set.info(_('VLAN filtering is off on the LAN bridge, so every port carries every VLAN. The first change in a port profile turns it on.')) : '',
 			this.globals(),
 			set.links([
