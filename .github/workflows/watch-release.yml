@@ -1,0 +1,77 @@
+name: watch-release
+on:
+  schedule:
+    - cron: '0 6 * * 1'   # weekly, Monday 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the latest OpenWrt stable release
+        id: ver
+        run: |
+          # The release index lists one directory per stable release (e.g. 25.12.6/).
+          latest=$(wget -qO- https://downloads.openwrt.org/releases/ \
+            | sed -n 's/.*href="\([0-9][0-9.]*\)\/.*/\1/p' \
+            | grep -E '^[0-9]+\.[0-9]+(\.[0-9]+)?$' \
+            | sort -V | tail -n1)
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "Latest OpenWrt stable: ${latest:-none}"
+
+      - name: Compare against our support manifest
+        id: chk
+        run: |
+          latest='${{ steps.ver.outputs.latest }}'
+          if [ -z "$latest" ]; then
+            echo "covered=true" >> "$GITHUB_OUTPUT"
+            echo "Could not determine the latest release; nothing to do."
+            exit 0
+          fi
+          hit=
+          for g in $(sed -n 's/^supported=//p' supported.txt); do
+            [ -n "$g" ] || continue
+            case "$latest" in $g) hit="$g"; break ;; esac
+          done
+          if [ -n "$hit" ]; then
+            echo "covered=true" >> "$GITHUB_OUTPUT"
+            echo "$latest is covered by supported=$hit — exit."
+          else
+            echo "covered=false" >> "$GITHUB_OUTPUT"
+            echo "NOT covered: $latest (supported: $(sed -n 's/^supported=//p' supported.txt | tr '\n' ' '))"
+          fi
+
+      # Manual approval gate: the watcher never publishes on its own. When a new
+      # uncovered stable appears it opens an issue; a human reviews and runs the
+      # "build apk" workflow (openwrt_ref=openwrt-<ver>, publish=true) to release.
+      - name: Flag a new uncovered release (issue)
+        if: steps.chk.outputs.covered == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          latest='${{ steps.ver.outputs.latest }}'
+          # Avoid duplicate issues for the same version.
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"New OpenWrt stable $latest\" in:title" --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "An open issue for $latest already exists; not opening another."
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "New OpenWrt stable $latest — no Cortex build yet" \
+            --label "release" \
+            --body "The watcher found OpenWrt stable **$latest**, which is not in
+          \`supported.txt\`.
+
+          To build and release for it (manual approval — the watcher does not
+          publish on its own):
+          1. Review this issue.
+          2. Run the **build apk** workflow with \`openwrt_ref=openwrt-$latest\`
+             and \`publish=true\`.
+          3. Add the new glob to \`supported.txt\` and bump the release tag."
