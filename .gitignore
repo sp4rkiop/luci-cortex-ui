@@ -10,3 +10,6 @@ bin/
 
 # Local conversion tool (ipk -> apk); not part of the shipped tree
 openwrt-ipk2apk/
+
+# Raw screenshot sources (curated copies live in docs/screenshots/)
+screenshot samples/

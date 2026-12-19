@@ -1,4 +1,4 @@
-# Cortex UI — a universal LuCI theme and app
+# Cortex UI — a LuCI theme and app
 
 A LuCI theme with a dark icon rail, section sub-navigation, card-based content
 and light/dark modes, plus the app views that use it: dashboard, topology,
@@ -6,10 +6,88 @@ devices, client list, ports, traffic insights, an event log and a settings area
 covering Wi-Fi (including Channel AI), networks, internet, firewall policy and
 management.
 
-It is a universal port of [dtechterminal/luci-cortex](https://github.com/dtechterminal/luci-cortex),
+It is a port of [dtechterminal/luci-cortex](https://github.com/dtechterminal/luci-cortex),
 the web UI written for the OpenWrt port to the
 [Nokia G-2425G](https://github.com/dtechterminal/g2425g-openwrt). Upstream is
 targeted at one board; this project generalises it to any router.
+
+## Screenshots
+
+### Dashboard
+
+The console column puts the router at a glance — model, gateway IP, uptime,
+ISP, WAN address, monthly data usage and live throughput — beside router health
+(CPU, memory, connections, storage), latency probes and an ISP speed test. The
+main panel carries the throughput chart, top APs/clients/apps and per-radio Wi-Fi
+speeds.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Topology
+
+The network map: ISP → WAN → router → radios → connected clients, with link
+speeds and channels. The user menu (top right) switches appearance between
+Light, Dark and System, and offers Reboot and Log out.
+
+![Topology](docs/screenshots/topology.png)
+
+### Devices and clients
+
+Identified devices on the network with their names, vendors and device types,
+and a client list with per-client traffic and actions.
+
+![Devices](docs/screenshots/devices.png)
+
+![Client devices](docs/screenshots/clients.png)
+
+### Ports
+
+Physical port status — link state, speed and traffic per LAN/WAN port.
+
+![Ports](docs/screenshots/ports.png)
+
+### Insights
+
+Traffic insights: top apps, top clients, data usage and internet activity.
+Falls back to a live ~5-minute window when no statistics service is providing
+history.
+
+![Insights](docs/screenshots/insights.png)
+
+### Wi-Fi and internet
+
+Radio and channel settings (including Channel AI), and WAN/internet connection
+details.
+
+![Wi-Fi](docs/screenshots/wifi.png)
+
+![Internet](docs/screenshots/internet.png)
+
+### Built-in LuCI, themed
+
+The stock LuCI pages remain available under **Advanced (LuCI)** in the sidebar
+and are themed to match — so you can drop into the built-in overview, Wi-Fi,
+network and system pages without leaving the Cortex look.
+
+![Built-in LuCI overview](docs/screenshots/overview-luci.png)
+
+### Light theme
+
+The same dashboard in the light theme; the theme follows your system appearance
+(Light / Dark / System).
+
+![Light theme](docs/screenshots/dashboard-light.png)
+
+### Mobile
+
+The layout adapts to phone-width screens — the console column stacks and the
+charts and tables resize.
+
+![Mobile dashboard](docs/screenshots/mobile-dashboard.png)
+
+![Mobile settings](docs/screenshots/mobile-settings.png)
+
+![Mobile topology](docs/screenshots/mobile-topology.png)
 
 ## Install
 
