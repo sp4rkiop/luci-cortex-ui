@@ -609,6 +609,14 @@ users lose nothing. Easy to reverse.
         within one browser session; a fresh login starts with none.
       - Skipped: no live failover or load-balance traffic test and no Save/Apply
         on the main router. Release `v25.12-2026-12-19` still holds older apks.
+      - Installed r44 on the main router (configs md5-identical; read-only check:
+        the dashboard's pre-existing 1280 px horizontal overflow is **gone** —
+        the ring widget wraps and no element passes the viewport; Multi-WAN card
+        rows unchanged (`Mode Failover`, WAN/WANB, Policy routing Running);
+        Internet boxes show failover 1 WAN / 2 WANB / ONU / onu_g3 with pbr on;
+        390 px fine; zero console/network errors). The Multi-WAN table's 16 px
+        internal `scrollWidth` excess clips nothing (buttons and cells measured
+        inside the box at 1280/1024/900 px).
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
