@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cortex UI — universal LuCI theme + app installer for OpenWrt 25.12.x (apk).
+# Cortex UI — LuCI theme + app installer for OpenWrt 25.12.x (apk).
 #
 #   sh cortex.sh            interactive menu (default; also when piped via curl)
 #   sh cortex.sh install    non-interactive install
@@ -7,6 +7,8 @@
 #
 # Pure POSIX sh / busybox ash. No bash, no dialog, no jq. Downloads the prebuilt
 # .apk packages from the GitHub release when they are not next to this script.
+# Menu input is read from /dev/tty so it works even when piped (curl | sh),
+# where stdin carries the script rather than the keyboard.
 
 REPO="sp4rkiop/luci-cortex-ui"
 RAW="https://raw.githubusercontent.com/$REPO/main"
@@ -26,6 +28,17 @@ mkdir -p "$WORK" 2>/dev/null || WORK=/tmp
 log()  { printf '%s\n' "$*"; printf '%s\n' "$*" >> "$LOG" 2>/dev/null; }
 warn() { printf '%s\n' "$*" >&2; printf '%s\n' "$*" >> "$LOG" 2>/dev/null; }
 die()  { warn "cortex: $*"; fail_screen; }
+
+# Read one line from the controlling terminal, so the menu still works when the
+# script is piped (curl | sh) and stdin is the script, not the keyboard.
+ask() { # ask <varname> [prompt]
+	[ -n "$2" ] && printf '%s' "$2"
+	if [ -r /dev/tty ]; then
+		read -r "$1" < /dev/tty
+	else
+		read -r "$1"
+	fi
+}
 
 # A fetcher that works on stock OpenWrt (uclient-fetch) and elsewhere (curl/wget).
 fetch() { # fetch <url> <dest>
@@ -263,8 +276,7 @@ support_screen() {
 }
 
 confirm() { # confirm <prompt>
-	printf '%s [y/N] ' "$1"
-	read -r ans
+	ask ans "$1 [y/N] "
 	case "$ans" in [yY]|[yY][eE][sS]) return 0 ;; *) return 1 ;; esac
 }
 
@@ -290,7 +302,7 @@ menu() {
 		cat <<EOF
 
   ==================================================
-   Cortex UI  ·  universal LuCI theme + app
+   Cortex UI  ·  LuCI theme + app
    OpenWrt: $rel     support: $sup
   ==================================================
     1  Install Cortex
@@ -301,8 +313,7 @@ menu() {
     0  Exit
   ==================================================
 EOF
-		printf '  choice: '
-		read -r c || exit 0
+		ask c '  choice: ' || exit 0
 		case "$c" in
 			1) disclaimer && do_install; pause ;;
 			2) disclaimer && do_uninstall; pause ;;
@@ -316,8 +327,8 @@ EOF
 }
 
 pause() {
-	printf '\n  Press any key to exit... '
-	read -r _ 2>/dev/null || true
+	printf '\n'
+	ask _ '  Press Enter to continue... ' || true
 }
 
 fail_screen() {
