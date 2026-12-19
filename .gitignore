@@ -8,10 +8,6 @@ bin/
 *.apk
 *.ipk
 
-# Published package mirror (raw.githubusercontent.com/direct download fallback)
-!dist/
-!dist/*.apk
-
 # Local conversion tool (ipk -> apk); not part of the shipped tree
 openwrt-ipk2apk/
 
