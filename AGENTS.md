@@ -396,6 +396,24 @@ users lose nothing. Easy to reverse.
       healthy (health card, sparklines, widgets all render). Pre-existing
       `uci/get` Access-denied / Resource-not-found console errors are unrelated
       to these changes (no Cortex code calls uci/file there).
+26. **Live-window chart controls + router model (2026-12-19, luci-app-cortex
+    r34, commit `1ee94df`).** Two dashboard refinements, verified on the
+    192.168.1.1 test router in headless Edge.
+    - **Live-window controls:** in the live fallback the range switch, the
+      avg/peak metric menu and the data-less latency legend chip are hidden (a
+      muted "Live · 5 min" tag shows). `.u-cap`/`.u-cx-chip` carry an author
+      `display`, so the `hidden` attribute alone does not remove them — app.css
+      adds `.u-chart-bar .u-cap[hidden], .u-ins-ranges .u-cap[hidden],
+      .u-cx-chip[hidden] { display:none; }`. Verified: Traffic-source select
+      visible, Chart-metric select hidden, range cap and latency chip not
+      rendered, 2 live lines draw.
+    - **Router model:** the console-column device card (`.u-dident`, above
+      Gateway IP) shows `b.model || b.hostname` from `system board` — the same
+      source as the LuCI overview's `boardinfo.model` — not the hostname. On
+      the test router it renders "the test router". The top header
+      `.u-appname-t` stays the hostname: a model there (theme r12) was the wrong
+      target and was reverted, so the theme is back at r11 (header.ut == the
+      vendored baseline, no theme diff). apk downgraded r12→r11 cleanly.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
