@@ -83,11 +83,13 @@ The same dashboard in the light theme; the theme follows your system appearance
 The layout adapts to phone-width screens — the console column stacks and the
 charts and tables resize.
 
-![Mobile dashboard](docs/screenshots/mobile-dashboard.png)
-
-![Mobile settings](docs/screenshots/mobile-settings.png)
-
-![Mobile topology](docs/screenshots/mobile-topology.png)
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/mobile-dashboard.png" width="230" alt="Mobile dashboard"><br><sub>Dashboard</sub></td>
+    <td align="center"><img src="docs/screenshots/mobile-settings.png" width="230" alt="Mobile settings"><br><sub>Settings</sub></td>
+    <td align="center"><img src="docs/screenshots/mobile-topology.png" width="230" alt="Mobile topology"><br><sub>Topology</sub></td>
+  </tr>
+</table>
 
 ## Install
 
