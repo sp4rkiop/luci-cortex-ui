@@ -11,6 +11,24 @@ the web UI written for the OpenWrt port to the
 [Nokia G-2425G](https://github.com/dtechterminal/g2425g-openwrt). Upstream is
 targeted at one board; this project generalises it to any router.
 
+## Install
+
+Prebuilt `all`-arch `.apk` packages are published as GitHub Release assets.
+On the router (OpenWrt **25.12.x**), as root over SSH:
+
+```sh
+uclient-fetch -q -O - https://raw.githubusercontent.com/sp4rkiop/luci-cortex-ui/main/scripts/cortex.sh | sh
+```
+
+(`curl -fsSL <same-url> | sh` works too where curl is present.) The script shows
+a menu — install, restore, repair, optionals — checks that your release is
+supported, downloads the packages from the latest release, and walks you
+through it.
+
+> **Back up your router first.** Snapshot and package updates can change LuCI.
+> If anything breaks, you are responsible; restore from your backup or run the
+> script's *Restore* option to return to stock LuCI.
+
 ## Screenshots
 
 ### Dashboard
@@ -90,24 +108,6 @@ charts and tables resize.
     <td align="center"><img src="docs/screenshots/mobile-topology.png" width="230" alt="Mobile topology"><br><sub>Topology</sub></td>
   </tr>
 </table>
-
-## Install
-
-Prebuilt `all`-arch `.apk` packages are published as GitHub Release assets.
-On the router (OpenWrt **25.12.x**), as root over SSH:
-
-```sh
-uclient-fetch -q -O - https://raw.githubusercontent.com/sp4rkiop/luci-cortex-ui/main/scripts/cortex.sh | sh
-```
-
-(`curl -fsSL <same-url> | sh` works too where curl is present.) The script shows
-a menu — install, restore, repair, optionals — checks that your release is
-supported, downloads the packages from the latest release, and walks you
-through it.
-
-> **Back up your router first.** Snapshot and package updates can change LuCI.
-> If anything breaks, you are responsible; restore from your backup or run the
-> script's *Restore* option to return to stock LuCI.
 
 ## Supported releases
 
