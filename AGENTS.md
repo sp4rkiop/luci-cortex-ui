@@ -585,6 +585,30 @@ users lose nothing. Easy to reverse.
         pre-existing horizontal overflow at 1280 from a `.u-dring-t` widget
         table (not the Multi-WAN card). Save paths for the new percent/primary
         controls were not run on the production router.
+    - **r44 ring-widget wrap + lab save-path test (2026-12-20, commit `cdfa3a3`).**
+      - `dash.css`: `.u-dring` now wraps (`flex-wrap: wrap; justify-content: center`)
+        and the `max-width: 1000px` duplicate was dropped, so a ring-and-table
+        widget stacks when its card is too narrow instead of spilling past the
+        card. Verified on the lab router at 1280/1100/1000/900/768/640/480/390 px:
+        no card or page overflow at any width; the table sits beside the ring when
+        there is room (1000-640 px) and below it when not (1280/1100/480/390 px).
+      - Save paths exercised on the lab router (r44 + temporary dummy0 `wanb` +
+        mwan3, then fully restored): failover — moving WANB up, Save & Apply,
+        reload keeps the order (WANB row 1 Primary, WAN row 2 Active; members
+        `cx_m0_4`→wanb metric 1, `cx_m1_4`→wan metric 2). Load balance — 40% / 60%
+        inputs commit as mwan3 weights 40 / 60 with metric 1 on both. Primary only
+        — the dropdown picking WANB writes `cx_m0_4`→wanb and disables wan; picking
+        WAN again writes wan + wan6 and disables wanb; after apply + reload the page
+        shows WAN Primary. Zero console/network errors; with mwan3 removed both
+        Internet boxes stay hidden.
+      - Findings: mwan3 treats a WAN with **no health targets as online**, so on
+        the rig the gateway-less dummy WANB was picked as the failover primary and
+        routing broke until WAN was put back (CLI uci + mwan3 restart). A real
+        second uplink is healthy, but a WAN left without targets and without
+        connectivity will be selected. Staged LuCI changes survive page navigation
+        within one browser session; a fresh login starts with none.
+      - Skipped: no live failover or load-balance traffic test and no Save/Apply
+        on the main router. Release `v25.12-2026-12-19` still holds older apks.
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
