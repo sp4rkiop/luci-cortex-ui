@@ -496,6 +496,60 @@ users lose nothing. Easy to reverse.
     - Release `v25.12-2026-12-19` still holds older apks (app r34, chanai r4);
       republish when releasing these commits.
 
+31. **Native multi-WAN (mwan3) + policy routing (pbr) (2026-12-20, commits
+    `76c3036`, `30c0b0f`, luci-app-cortex r41).** Optional stock packages: no new
+    dependencies, UI hidden until `/etc/config/mwan3` or `/etc/config/pbr`
+    exists (`data.loadOpt`), and both boxes/card stay hidden when removed
+    (verified with r41 on the lab router: no boxes or card, zero console/network
+    errors). No po/translations for the new strings.
+    - `cortex/mwan3.js` owns mwan3 policy `cortex_mw`: the default rules
+      (`default_rule_v4`/`default_rule_v6`) and any rule sharing their old
+      default policy (stock `https` on 443) are pointed at it; other
+      policies/rules and per-interface options are untouched. Members are
+      `cx_m<index>_<4|6>` (max 15 chars, `[A-Za-z0-9_]`; longer/invalid WAN
+      names are rejected). Mode from UCI: failover (different metrics),
+      balance (equal metrics; weights 1-1000), off/primary-only (<=1 enabled
+      member; unchosen mwan3 interfaces disabled). IPv6 companions (`wan6`)
+      follow their IPv4 WAN. Phantom stock `wanb`/`wanb6` sections are skipped
+      unless the `network` interface exists. Invalid health targets are
+      rejected; `data.IP4` is a RegExp, so validate with `(x) => data.IP4.test(x)`.
+    - pbr: master switch (`pbr.config.enabled`) plus one row per `policy`
+      (name, target WAN or ignore, sources, destinations, ports, proto, on).
+      Hidden fields (`src_port`, `chain`, ...) are never written; verified
+      `src_port '8096 8920 32400'` survives repeated saves. New rows use
+      `uci.add('pbr','policy')`. Validation: unique non-empty names, at least
+      one of src/dest/port/hidden src_port, port numbers/ranges 1-65535. Errors
+      clear on the next edit (body input/change listener).
+    - Surfaces: Dashboard console-column card (hidden unless `mw.configured`,
+      polled with router health every 5 s); Internet WAN-table Primary/Active
+      chips, Multi-WAN box, Policy Routing box (staging + Save & Apply) and an
+      "Advanced Interfaces" link to `admin/network/network` beside Create New;
+      Networks read-only Multi-WAN box. ACL adds read/write uci `mwan3`, `pbr`
+      and read ubus `mwan3.status`, `luci.pbr.getInitStatus`.
+    - **pbr status version skew:** the 25.12 feed's `pbr-1.2.4-r4` with
+      `luci-app-pbr-1.2.2-r20` has `luci.pbr` getInitStatus report
+      `enabled:false, running:false` even while pbr is active (the rpcd shell
+      script calls `is_enabled`/`is_running*` helpers that pbr 1.2.4's init
+      script no longer defines). Production with matching `pbr-1.2.2-r20`
+      reports true. Cortex reads `enabled` from UCI and shows "Running" only
+      when getInitStatus agrees, otherwise "Enabled" — never "Not running".
+    - **Verified on the lab router (25.12.6, temporary dummy0 `wanb` +
+      kmod-dummy):** failover (WAN primary, WANB online, target validation);
+      load balance (weights 2/3 -> members metric 1, weights 2 & 3; status
+      showed WANB Active); primary-only (WANB disabled in mwan3, `cortex_mw`
+      only wan/wan6); pbr add/edit/remove and master on/off with Save & Apply
+      (UCI deltas and the committed pbr config checked after apply; pbr 1.2.4
+      generated nft rules when enabled); Dashboard, Internet and Networks at 1280 and
+      390 px with no overflow and zero console/network errors. Lab restored to
+      the pre-test baseline (configs md5-identical; mwan3, pbr, luci-app-pbr,
+      kmod-dummy and pulled deps removed; ip-tiny reinstalled; dummy0 and
+      pbr/mwan3 nft rules gone; firewall restarted; WAN/default route and
+      internet verified; uptime continuous).
+    - **Not exercised:** real per-flow load-balance distribution or failover
+      under live traffic on a real second uplink (dummy WANB has no gateway;
+      config/status/UI verified only); strict-enforcement traffic drop;
+      pbr domain matching with dnsmasq; IPv6-only WANs.
+
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all
