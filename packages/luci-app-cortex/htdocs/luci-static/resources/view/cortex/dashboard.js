@@ -42,6 +42,8 @@ const callHealth = rpc.declare({ object: 'cortex.health', method: 'status', expe
 const callRouter = rpc.declare({ object: 'cortex.health', method: 'router', expect: { '': {} } });
 /* SSL certificates of the Dynamic DNS names (Settings › Internet) */
 const callCerts = rpc.declare({ object: 'cortex.wan', method: 'certs', expect: { certs: [] } });
+/* the other WANs' ISP names and logos (Settings › Internet's WAN rows) */
+const callIspWans = rpc.declare({ object: 'cortex.isp', method: 'wans', params: [ 'interfaces' ], expect: { wans: {} } });
 /* STREAM: cortex-live's period until its first sample names it (older routers do not) */
 const LIVE = 500, STREAM = 250, SPAN = 20000;
 /* Internet uptime at least this share of latency probes answered (percent) is healthy */
@@ -289,6 +291,7 @@ return view.extend({
 			if (this.updateSources())
 				this.history();
 			this.draw();
+			this.drawMultiWan();
 		}), 30);
 		/* data.poll: these were all fetched just now (load(), above) */
 		data.poll(() => this.history(), 60);
@@ -307,6 +310,7 @@ return view.extend({
 			this.latSt = l || this.latSt;
 			this.uptime();
 			this.draw();
+			this.drawMultiWan();
 		}), 300);
 		this.ispWait();
 
@@ -973,16 +977,36 @@ return view.extend({
 		if (!show)
 			return;
 
+		const conns = mw.conns.filter((w) => w.enabled);
+		const up = this.snap?.uplink?.iface?.interface;
+		const uplink = (n) => !!up && (n == up || `${n}_6` == up);
+
+		this.loadWanIsp(conns.map((w) => w.name));
+
 		dom.content(this.mwBody, [
 			E('div', { 'class': 'u-kv' }, [ E('span', {}, [ _('Mode') ]), E('span', {}, [ mwan3.MODE[mw.mode] || mw.mode ]) ]),
-			...mw.conns.filter((w) => w.enabled).map((w) => {
+			...conns.map((w) => {
 				const tag = mw.isPrimary(w.name) ? data.chip(_('Primary'), 'info')
 					: mw.isActive(w.name) ? data.chip(_('Active'), 'ok') : null;
 				const wait = w.status == 'connecting' || w.status == 'disconnecting';
+				const isp = (uplink(w.name) && this.isp?.name ? this.isp : null)
+					|| [ w.name, `${w.name}_6`, `${w.name}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0] || null;
+				const logo = isp?.asn ? E('img', { 'class': 'u-isp-logo', 'alt': '', 'referrerpolicy': 'no-referrer', 'loading': 'lazy',
+					'width': 16, 'height': 16, 'src': data.ispLogo(isp.asn) }) : null;
+				const iface = (this.snap?.ifaces || []).filter((i) => i.interface == w.name)[0];
+				const ip = (iface?.['ipv4-address'] || [])[0]?.address;
+
+				if (logo)
+					logo.addEventListener('error', () => logo.remove());
 
 				return E('div', { 'class': 'u-kv' }, [
-					E('span', {}, [ data.netLabel(w.name) ]),
 					E('span', {}, [
+						data.netLabel(w.name),
+						ip ? E('span', { 'class': 'u-mw-ip' }, [ ip ]) : ''
+					]),
+					E('span', { 'class': 'u-mw-v' }, [
+						logo || '',
+						isp?.name ? E('span', { 'class': 'u-isp-name', 'data-tip': isp.asn ? `AS${+isp.asn}` : null }, [ isp.name ]) : '',
 						tag || '', tag ? ' ' : '',
 						data.chip(w.online ? _('Online') : wait ? _('Connecting') : _('Offline'), w.online ? 'ok' : wait ? 'warn' : 'bad')
 					])
@@ -994,6 +1018,30 @@ return view.extend({
 			]) : '',
 			E('div', { 'class': 'u-slinks' }, [ E('a', { 'href': L.url('admin/settings/internet') }, [ _('Manage Multi-WAN') ]) ])
 		]);
+	},
+
+	/* the other WANs' ISP names: once per WAN set, asked again while a lookup runs */
+	loadWanIsp(names) {
+		const key = names.join(',');
+
+		if (key == this.ispWKey)
+			return;
+		this.ispWKey = key;
+		this.ispW = {};
+		if (!names.length)
+			return;
+
+		const ask = () => L.resolveDefault(callIspWans(names), null).then((w) => {
+			if (w)
+				this.ispW = w.wans || {};
+			this.drawMultiWan();
+			return w;
+		});
+
+		ask().then((w) => {
+			if (Object.values(w?.wans || {}).some((x) => x.pending))
+				window.setTimeout(ask, 12000);
+		});
 	},
 
 	/* Router health card in the console column: CPU and memory with

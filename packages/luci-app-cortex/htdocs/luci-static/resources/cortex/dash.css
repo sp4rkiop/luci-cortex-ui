@@ -16,6 +16,10 @@
 .u-dash .u-console .u-chain-l { flex: 1 1 auto; margin: 0 4px; border-top-color: var(--u-blue); }
 .u-dash .u-console .u-chain-i .cx-icon { width: 18px; height: 18px; color: var(--u-blue); }
 .u-dash .u-console .u-kv { min-height: 28px; }
+.u-mw-v { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.u-mw-v .u-isp-logo { flex: none; width: 16px; height: 16px; object-fit: contain; }
+.u-mw-v .u-isp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u-mw-ip { display: block; font-size: 11px; line-height: 14px; color: var(--u-t3); }
 .u-dash .u-console .u-kv > :first-child { color: var(--u-t1); }
 .u-dash .u-console .u-kv > :last-child { color: var(--u-t2); white-space: nowrap; }
 .u-dsep { margin: 6px 0; border-top: 1px solid var(--u-div); }

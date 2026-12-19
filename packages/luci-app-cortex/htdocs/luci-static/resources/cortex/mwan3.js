@@ -135,9 +135,11 @@ function read(st, pbrSt, h) {
 			metric: m ? +m.metric || 1 : null, weight: m ? +m.weight || 1 : null
 		};
 	});
-	/* connections: network interfaces in mwan3, minus IPv6 companions */
+	/* connections: network interfaces in mwan3, minus IPv6 companions;
+	   in priority order (the primary first) */
 	const conns = wans.filter((w) => !!uci.get('network', w.name)
-		&& !wans.some((o) => o.name != w.name && companion(o.name) == w.name));
+		&& !wans.some((o) => o.name != w.name && companion(o.name) == w.name))
+		.sort((a, b) => (a.metric ?? 1e9) - (b.metric ?? 1e9));
 	const isActive = (n) => active.some((a) => sameWan(a, n));
 	const isPrimary = (n) => !!primary && sameWan(primary, n);
 
@@ -229,8 +231,11 @@ function writeMwan(v, rows) {
 			return _('mwan3 needs interface names of up to 15 letters, digits or underscores (%s is not supported).').format(data.netLabel(r.name));
 	}
 
+	/* primary only: the selected WAN, not just the first row */
+	const use = v.mode == 'off' ? [ chosen.filter((r) => r.name == v.primary)[0] || chosen[0] ] : chosen;
+
 	/* targets: IPv4/IPv6 addresses, or nothing for no tracking */
-	for (const r of v.mode == 'off' ? chosen.slice(0, 1) : chosen) {
+	for (const r of use) {
 		for (const [ list, name, test, fam ] of [ [ r.t4, r.name, (x) => data.IP4.test(x), 'IPv4' ], [ r.t6, r.v6, data.isIp6, 'IPv6' ] ]) {
 			if (!name) continue;
 			const bad = data.splitList(list).filter((x) => !test(x));
@@ -238,8 +243,6 @@ function writeMwan(v, rows) {
 			if (bad.length) return _('Enter valid %s addresses for %s (or leave it empty).').format(fam, data.netLabel(r.name));
 		}
 	}
-
-	const use = v.mode == 'off' ? chosen.slice(0, 1) : chosen;
 
 	use.forEach((r) => {
 		putIface(r.name, 'ipv4', data.splitList(r.t4));
@@ -331,7 +334,7 @@ return baseclass.extend({
 			const v6 = companion(n);
 
 			rows.push({
-				name: n, on: !!w && w.metric != null && w.enabled, weight: w?.weight || 1,
+				name: n, on: !!w && w.metric != null && w.enabled, weight: w?.weight || 1, metric: w?.metric ?? null,
 				t4: w ? w.targets.filter((x) => data.IP4.test(x)).join(', ') : '',
 				t6: v6 ? (st.wans.filter((x) => x.name == v6)[0]?.targets || []).filter((x) => data.isIp6(x)).join(', ') : '',
 				v6
@@ -340,8 +343,23 @@ return baseclass.extend({
 
 		(wanNames || []).forEach(addRow);
 		st.conns.forEach((w) => addRow(w.name));
+		/* the policy's metric is the saved order: the WAN table's order may
+		   differ, so rebuild the rows from it or a save would jump back */
+		rows.sort((a, b) => (a.metric ?? 1e9) - (b.metric ?? 1e9));
+
+		/* mwan3 weights are relative: show and edit them as a share of 100 */
+		const toPct = () => {
+			const on = rows.filter((r) => r.on);
+			const total = on.reduce((s, r) => s + (+r.weight || 1), 0) || 1;
+
+			on.forEach((r) => { r.weight = Math.max(1, Math.round((+r.weight || 1) / total * 100)); });
+		};
+		const checked = () => rows.filter((r) => r.on);
 
 		let mode = st.mode == 'balance' ? 'balance' : st.mode == 'off' ? 'off' : 'failover';
+		let primary = checked().some((r) => r.name == st.primary) ? st.primary : checked()[0]?.name ?? null;
+
+		if (mode == 'balance') toPct();
 		const msg = E('span', { 'class': 'u-ebar-msg', 'role': 'status' });
 		const body = E('div', {});
 		const clearMsg = () => {
@@ -359,7 +377,7 @@ return baseclass.extend({
 
 			if (!st.configured) return [ 'info', _('No multi-WAN policy is active yet. Pick the WANs and a mode, then Save.') ];
 			if (mode == 'balance') return [ 'info', _('New connections are shared across the selected WANs by weight; a connection stays on its WAN.') ];
-			if (mode == 'off') return [ 'info', _('All traffic uses the first selected WAN only. No failover or load balancing.') ];
+			if (mode == 'off') return [ 'info', _('All traffic uses the primary WAN only. No failover or load balancing.') ];
 
 			return [ 'circle-check', active.length
 				? _('Traffic uses %s; the next healthy WAN in the list takes over if it fails.').format(active.join(', '))
@@ -386,7 +404,7 @@ return baseclass.extend({
 
 		const save = E('button', { 'type': 'button', 'class': 'btn cbi-button-action', 'click': (ev) => {
 			const btn = ev.currentTarget;
-			const err = writeMwan({ mode }, rows);
+			const err = writeMwan({ mode, primary }, rows);
 
 			msg.className = 'u-ebar-msg';
 			if (err) {
@@ -405,35 +423,40 @@ return baseclass.extend({
 
 		const draw = () => {
 			const stTxt = stateText();
+			const c = checked();
+
+			/* the primary must be one of the checked WANs */
+			if (mode == 'off' && !c.some((r) => r.name == primary))
+				primary = c[0]?.name ?? null;
 			const table = set.table([
-				[ _('Priority'), (r) => String(rows.indexOf(r) + 1) ],
+				mode == 'failover' ? [ _('Priority'), (r) => String(rows.indexOf(r) + 1) ] : null,
 				[ _('WAN'), (r) => E('strong', {}, [ data.netLabel(r.name) ]) ],
 				[ _('Status'), (r) => {
 					const w = st.wans.filter((x) => x.name == r.name)[0];
+					const prim = mode == 'failover' ? c[0] === r : mode == 'off' ? r.name == primary : st.isPrimary(r.name);
 
 					return E('span', { 'style': 'display:inline-flex;gap:4px;align-items:center' }, [
 						!r.on ? set.chip(_('Not used'), 'off')
 							: !w ? set.chip(_('Not configured'), 'off')
 								: !w.enabled ? set.chip(_('Disabled'), 'warn') : stateChip(set, w),
-						r.on && st.isPrimary(r.name) ? set.chip(_('Primary'), 'info') : '',
-						r.on && !st.isPrimary(r.name) && st.isActive(r.name) ? set.chip(_('Active'), 'ok') : ''
+						r.on && prim ? set.chip(_('Primary'), 'info') : '',
+						r.on && !prim && st.isActive(r.name) ? set.chip(_('Active'), 'ok') : ''
 					]);
 				} ],
-				mode == 'balance' ? [ _('Weight'), (r) => {
-					const i = E('input', { 'type': 'number', 'min': 1, 'max': 1000, 'class': 'cbi-input-text', 'style': 'width:5em',
-						'value': r.weight, 'aria-label': _('Weight for %s').format(data.netLabel(r.name)),
-						'input': (ev) => { r.weight = +ev.target.value || 1; } });
-
-					return i;
-				} ] : null,
+				mode == 'balance' ? [ _('Weight'), (r) => E('span', { 'class': 'u-mw-pct' }, [
+					E('input', { 'type': 'number', 'min': 1, 'max': 100, 'class': 'cbi-input-text', 'style': 'width:5em',
+						'value': r.weight, 'aria-label': _('Weight for %s (percent)').format(data.netLabel(r.name)),
+						'input': (ev) => { r.weight = Math.max(1, Math.min(100, +ev.target.value || 1)); } }),
+					'%'
+				]) ] : null,
 				[ _('Use'), (r) => {
-					const c = E('input', { 'type': 'checkbox', 'class': 'u-toggle', 'role': 'switch', 'checked': r.on ? '' : null,
+					const chk = E('input', { 'type': 'checkbox', 'class': 'u-toggle', 'role': 'switch', 'checked': r.on ? '' : null,
 						'aria-label': _('Use %s').format(data.netLabel(r.name)),
 						'change': (ev) => { r.on = ev.target.checked; draw(); } });
 
-					return c;
+					return chk;
 				} ],
-				[ '', (r) => {
+				mode == 'failover' ? [ '', (r) => {
 					const i = rows.indexOf(r);
 					const up = E('button', { 'type': 'button', 'class': 'btn cbi-button', 'title': _('Higher priority'), 'disabled': i == 0 ? '' : null,
 						'click': () => { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); draw(); } }, [ data.icon('arrow-up') ]);
@@ -441,13 +464,16 @@ return baseclass.extend({
 						'click': () => { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); draw(); } }, [ data.icon('arrow-down') ]);
 
 					return E('span', { 'style': 'display:inline-flex;gap:4px;white-space:nowrap' }, [ up, dn ]);
-				} ]
+				} ] : null
 			].filter(Boolean), rows, null, _('No WAN is available yet. Create an Internet connection first.'));
 
 			const sel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Multi-WAN mode'),
-				'change': (ev) => { mode = ev.target.value; draw(); } },
+				'change': (ev) => { mode = ev.target.value; if (mode == 'balance') toPct(); draw(); } },
 				[ [ 'failover', _('Failover (priority order)') ], [ 'balance', _('Load balance (by weight)') ], [ 'off', _('Primary WAN only') ] ]
 					.map(([ v, t ]) => E('option', { 'value': v, 'selected': v == mode ? '' : null }, [ t ])));
+			const primarySel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Primary WAN'),
+				'change': (ev) => { primary = ev.target.value; } },
+				c.map((r) => E('option', { 'value': r.name, 'selected': r.name == primary ? '' : null }, [ data.netLabel(r.name) ])));
 
 			dom.content(body, [
 				E('div', { 'class': `u-sinfo${stTxt[0] == 'triangle-alert' ? ' warn' : ''}` }, [ data.icon(stTxt[0]), E('span', {}, [ stTxt[1] ]) ]),
@@ -456,10 +482,18 @@ return baseclass.extend({
 						E('div', { 'class': 'u-flabel' }, [ _('Mode') ]),
 						E('div', { 'class': 'u-fctl' }, [
 							sel,
-							E('div', { 'class': 'u-fhelp' }, [ _('Failover: one WAN at a time, in the order below. Load balance: new connections are shared by weight. Primary WAN only: no failover, no balancing.') ])
+							E('div', { 'class': 'u-fhelp u-mw-help' }, [
+								E('div', {}, [ _('Failover: one WAN at a time in priority order; the next healthy WAN takes over if it fails.') ]),
+								E('div', {}, [ _('Load balance: new connections are shared across the selected WANs by weight (percent).') ]),
+								E('div', {}, [ _('Primary only: all traffic uses the primary WAN; no failover or balancing.') ])
+							])
 						])
 					]),
 					E('div', { 'class': 'u-mw-tbl' }, [ table ]),
+					mode == 'off' ? E('div', { 'class': 'u-frow' }, [
+						E('div', { 'class': 'u-flabel' }, [ _('Primary WAN') ]),
+						E('div', { 'class': 'u-fctl' }, [ primarySel ])
+					]) : '',
 					E('details', { 'class': 'u-mw-tgt' }, [
 						E('summary', {}, [ _('Health check targets') ]),
 						targets
