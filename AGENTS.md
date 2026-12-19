@@ -414,6 +414,39 @@ users lose nothing. Easy to reverse.
       `.u-appname-t` stays the hostname: a model there (theme r12) was the wrong
       target and was reverted, so the theme is back at r11 (header.ut == the
       vendored baseline, no theme diff). apk downgraded r12→r11 cleanly.
+27. **Published + installer TUI + CI (2026-12-19, commits `32124f1`/`9bed1ee`/
+    `736ddb4`/`4aa9ba0`).** Public repo: forked dtechterminal/luci-cortex, then
+    renamed to **sp4rkiop/luci-cortex-ui** (isFork=true). Our `main` has
+    unrelated history to upstream (vendored copy), so it was force-pushed to set
+    the fork's content; the fork label + upstream link survive. `origin`=fork,
+    `upstream`=dtechterminal.
+    - **scripts/cortex.sh** rewritten as pure `sh` (busybox-ash): ASCII menu
+      (Install / Restore / Repair / Optionals / Re-check / Exit), a support check
+      reading `/etc/openwrt_release` matched against `supported.txt` globs
+      (supported = `25.12.*`), a backup disclaimer before any write, apk download
+      from the GitHub release via uclient-fetch (local `supported.txt`/apks as
+      offline fallback), and a log printed inline + a pre-filled issue URL on
+      failure. Non-interactive subcommands: install/uninstall/repair/optionals/
+      support. Syntax-checked under `sh` and `dash`.
+    - **supported.txt** (repo root + release asset) is the manifest:
+      `supported=25.12.*`, `release=v25.12-2026-12-19`, seven `asset=` apk names.
+      Fetched from raw `main`, local fallback.
+    - **Release** `v25.12-2026-12-19` holds the 7 current apks (app r34, theme
+      r11, common r2, speedtest r6, latency r5, clientid r8, chanai r4) +
+      supported.txt. Verified end-to-end on 192.168.1.1: uclient-fetch pulls the
+      script, manifest and an apk from GitHub, and the downloaded script reports
+      "25.12.6 — yes (matches 25.12.*)". Menu render + repair (caches/services/
+      theme) verified on the router.
+    - **CI**: `build.yml` (re-pinned from ipk/24.10 to apk/25.12) runs ONLY on
+      manual `workflow_dispatch` (openwrt_ref, publish, tag_name) — the approval
+      gate; release needs publish=true + tag_name. `watch-release.yml` (weekly
+      cron + dispatch) finds the latest OpenWrt stable from
+      downloads.openwrt.org/releases/, compares to supported.txt, and if
+      uncovered opens an issue (never auto-publishes). Stale `ipks/`,
+      `ipks-apk/`, `openwrt-ipk2apk/` are gitignored (left on disk; recursive
+      delete was blocked by the harness).
+    - curl one-liner: `uclient-fetch -q -O -
+      https://raw.githubusercontent.com/sp4rkiop/luci-cortex-ui/main/scripts/cortex.sh | sh`
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
