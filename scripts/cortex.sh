@@ -132,18 +132,19 @@ prepare_apks() {
 		log "using packages next to the script"
 		return 0
 	fi
-	# 2) download from the release
+	# 2) download: raw mirror first (github.com is unreachable on some networks,
+	# raw.githubusercontent.com is not), then the GitHub release assets.
 	tag=$(manifest_value release)
 	[ -n "$tag" ] || { warn "no release tag in manifest"; return 1; }
-	log "downloading packages from release $tag"
+	log "downloading packages ($tag)"
 	for a in $(manifest_assets); do
 		[ -n "$a" ] || continue
-		fetch "$REL/download/$tag/$a" "$APKDIR/$a" || {
-			warn "download failed: $a"
-			last=$(grep . "$LOG" 2>/dev/null | tail -n1)
-			[ -n "$last" ] && warn "  $last"
-			return 1
-		}
+		if fetch "$RAW/dist/$a" "$APKDIR/$a"; then continue; fi
+		if fetch "$REL/download/$tag/$a" "$APKDIR/$a"; then continue; fi
+		warn "download failed: $a"
+		last=$(grep . "$LOG" 2>/dev/null | tail -n1)
+		[ -n "$last" ] && warn "  $last"
+		return 1
 	done
 	# verify all present
 	for p in $PKGS; do
