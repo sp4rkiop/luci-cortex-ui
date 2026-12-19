@@ -545,6 +545,18 @@ users lose nothing. Easy to reverse.
       kmod-dummy and pulled deps removed; ip-tiny reinstalled; dummy0 and
       pbr/mwan3 nft rules gone; firewall restarted; WAN/default route and
       internet verified; uptime continuous).
+    - **r42 fix + main-router install (2026-12-20, commit `ab3e490`).**
+      The dashboard does not load `/etc/config/network`, so the mwan3
+      connection list (`conns`) came back empty there and the card showed only
+      Mode and Policy routing. `have()` now loads `[ 'network', 'mwan3', 'pbr' ]`.
+      At the user's request the main router was upgraded from app r34 / chanai
+      r4 to app r42 / chanai r5 from freshly built local apks; the `/etc/config`
+      md5s for network, firewall, wireless, mwan3, pbr, system and dhcp were
+      identical before and after. Read-only headless check: Dashboard card shows
+      Mode Failover, WAN Primary Online, WANB Online, Policy routing Running;
+      Internet Multi-WAN/Policy Routing boxes match the existing mwan3/pbr
+      config (with "Advanced Interfaces") at 1280 and 390 px with no overflow;
+      Networks summary matches; zero console/network errors; routes stayed up.
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
