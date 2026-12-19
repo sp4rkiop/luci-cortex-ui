@@ -1,4 +1,4 @@
-# Working on the Cortex universal port
+# Working on the Cortex port
 
 Read this first. Update it whenever a decision changes or a verified fact is
 revised. Section 4 is the memory that auto-compaction would otherwise lose —
@@ -7,7 +7,7 @@ those facts were established by reading upstream source, not guessed.
 ## 1. What this project is
 
 Port the Cortex LuCI theme and app from `dtechterminal/luci-cortex` into a
-**universal** package set: a theme plus a trimmed app that works on any router
+**package** set: a theme plus a trimmed app that works on any router
 running OpenWrt snapshot, with neutral branding, shipped as prebuilt ipks.
 
 Nothing is vendored yet. This directory is the new home. Upstream is read-only
@@ -301,7 +301,7 @@ users lose nothing. Easy to reverse.
 
     r27 added a `df -Pk` fallback when `fs.statvfs` is absent — the filogic
     test router's ucode-mod-fs 2026.01.16 lacks it, while the VM's newer
-    module has it. Verified live on 192.168.1.1: `cortex.health router`
+    module has it. Verified live on the test router: `cortex.health router`
     returns storage for `/` and `/tmp`, and the card draws full values.
 
 22. **Installer/restore script — `scripts/cortex.sh` (2026-12-19).**
@@ -318,7 +318,7 @@ users lose nothing. Easy to reverse.
     and removes `luci.themes.Cortex*`, reloads rpcd/uhttpd/cron; keeps
     `/www/luci-static/cortex-custom` unless `--purge`. Verified on the 25.12.6
     VM (install, offline rerun, uninstall, uninstall --purge, reinstall; config
-    and package baseline diff empty) and on filogic test router `192.168.1.1`
+    and package baseline diff empty) and on the filogic test router
     (OpenWrt 25.12.6 r33311: install pulled feed deps, 14 routes 200, live
     Router health card, uninstall restored stock Bootstrap header/menu and
     removed all Cortex files/objects/processes; package list and config diff
@@ -342,7 +342,7 @@ users lose nothing. Easy to reverse.
     `.u-ip6` `max-width` 60% → 100% stops desktop ellipsis without shrinking the
     full mobile address. The 5 GHz channel strip keeps all 25 bars/highlights
     but hides alternating labels at ≤640px (`dashw.js` adds `.u-dchan-b5`).
-    Verified on 192.168.1.1 in headless Edge: r31 renders the original
+    Verified on the test router in headless Edge: r31 renders the original
     side-by-side 131×28 px (desktop) / 164×28 px (mobile) line/area/dot
     sparklines; IPv6 and channel labels were checked at
     1280/1000/641/640/390/360/320px (untruncated, no overlaps, no horizontal
@@ -352,7 +352,7 @@ users lose nothing. Easy to reverse.
     `menu-cortex.js` restores upstream's tower slot between Ports and
     Insights: icon `radio-tower`, label AirView, alias
     `status/channel_analysis` then `settings/wifi`. Verified on
-    192.168.1.1 with theme r11: the rail shows AirView, it links to stock
+    the test router with theme r11: the rail shows AirView, it links to stock
     Channel Analysis, and that page renders. `cortex.sh install --extras`
     best-effort installs `luci-app-nlbwmon` and `luci-app-statistics` from
     the router's feeds; nlbwmon works on 25.12.6 (Top Apps and Insights
@@ -361,12 +361,12 @@ users lose nothing. Easy to reverse.
     Activity/throughput history charts stay empty until a feed provides
     them. Upstream's G-2425G firmware bakes nlbwmon, luci-app-nlbwmon,
     luci-app-statistics, collectd and rrdtool into the image, which is why
-    its graphs populate there; the universal port depends on the router's
+    its graphs populate there; the port depends on the router's
     feeds instead.
 
 25. **Live throughput fallback + nlbwmon stall fix (2026-12-19, luci-app-cortex
-    r32).** Two changes, both verified on the 192.168.1.1 test router.
-    - **Live fallback:** when collectd/RRD has no data (the universal port has
+    r32).** Two changes, both verified on the test router.
+    - **Live fallback:** when collectd/RRD has no data (the port has
       no collectd in the release feeds), the dashboard Throughput and the
       Insights Internet Activity charts fall back to `luci.getRealtimeStats`
       (`/usr/bin/luci-bwc`, ~5 min of 1 s byte counters in RAM). `chart.js`
@@ -398,7 +398,7 @@ users lose nothing. Easy to reverse.
       to these changes (no Cortex code calls uci/file there).
 26. **Live-window chart controls + router model (2026-12-19, luci-app-cortex
     r34, commit `1ee94df`).** Two dashboard refinements, verified on the
-    192.168.1.1 test router in headless Edge.
+    the test router in headless Edge.
     - **Live-window controls:** in the live fallback the range switch, the
       avg/peak metric menu and the data-less latency legend chip are hidden (a
       muted "Live · 5 min" tag shows). `.u-cap`/`.u-cx-chip` carry an author
@@ -410,7 +410,7 @@ users lose nothing. Easy to reverse.
     - **Router model:** the console-column device card (`.u-dident`, above
       Gateway IP) shows `b.model || b.hostname` from `system board` — the same
       source as the LuCI overview's `boardinfo.model` — not the hostname. On
-      the test router it renders "the test router". The top header
+      the test router it renders the model. The top header
       `.u-appname-t` stays the hostname: a model there (theme r12) was the wrong
       target and was reverted, so the theme is back at r11 (header.ut == the
       vendored baseline, no theme diff). apk downgraded r12→r11 cleanly.
@@ -433,7 +433,7 @@ users lose nothing. Easy to reverse.
       Fetched from raw `main`, local fallback.
     - **Release** `v25.12-2026-12-19` holds the 7 current apks (app r34, theme
       r11, common r2, speedtest r6, latency r5, clientid r8, chanai r4) +
-      supported.txt. Verified end-to-end on 192.168.1.1: uclient-fetch pulls the
+      supported.txt. Verified end-to-end on the test router: uclient-fetch pulls the
       script, manifest and an apk from GitHub, and the downloaded script reports
       "25.12.6 — yes (matches 25.12.*)". Menu render + repair (caches/services/
       theme) verified on the router.
@@ -499,7 +499,7 @@ OpenWrt package.
 
 ## 7. Test router
 
-`10.0.0.1`. Login credentials live in `.local/router.md`, which is git-ignored.
+The production router. Login credentials live in `.local/router.md`, which is git-ignored.
 **Never copy them into a tracked file, a commit, a log or a screenshot.**
 
 **Hard rules — this is a production router:**
@@ -653,15 +653,15 @@ under `/mnt/d` works but is slow.
   assets present; `cascade.css` serves HTTP 200. `scp` to the VM needs `-O`
   (dropbear has no sftp-server). Install order matters: theme before app.
 - View the VM LuCI in a browser at `http://localhost:8080` (WSL forwards it);
-  log in as root (no password).
+  log in as root.
 - **Test VMs RUNNING (verified 2026-12-18):** QEMU/KVM in WSL2. Two VMs:
   - **25.12.6** (`vm-work/2512/ow2512.img`): SSH host 2222, HTTP 8080. Exact
     twin of production: kernel 6.12.112, apk-tools 3.0.5, LuCI present.
   - **snapshot** (`vm-work/snap/owsnap.img`): SSH host 2223, HTTP 8081.
     SNAPSHOT r39479, apk-tools 3.0.10. LuCI NOT bundled (install if needed).
-  - Both: lan DHCP → the VM (SLIRP), no root password is set, SSH key auth via
-    `a local key` (copied from Windows). Default image lan is static
-    192.168.1.1 — I injected a DHCP lan config into p2 offline so hostfwd works.
+  - Both: lan DHCP (SLIRP), SSH key auth via
+    a local key. The default image lan is static
+    a static address — I injected a DHCP lan config into p2 offline so hostfwd works.
   - Launch: `launch-vm.sh <gz> <workdir> <sshport> <httpport> <name>`.
   - Next: build cortex pkgs against 25.12 (apk format) and install on the VM.
     Blocker: 25.12 `tools/elfutils` host build fails under GCC 14.2; try gcc-13,
