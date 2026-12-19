@@ -617,6 +617,33 @@ users lose nothing. Easy to reverse.
         390 px fine; zero console/network errors). The Multi-WAN table's 16 px
         internal `scrollWidth` excess clips nothing (buttons and cells measured
         inside the box at 1280/1024/900 px).
+    - **r45 tooltips, weight guard, WAN tabs, port tiles (2026-12-20, commit
+      `d2193b4`).**
+      - The Multi-WAN mode descriptions and the policy routing description moved
+        into an `(i)` tooltip beside their label (`.u-help-trigger` + `data-tip`,
+        the set.css/devices.js pattern); the visible help text is gone.
+      - Load balance: the percent inputs must add up to 100. Otherwise a red
+        `role=alert` line under the table shows "…must add up to 100% (currently
+        N%)" and Save stays disabled until corrected.
+      - Dashboard: the Multi-WAN console card is removed. The console card gains
+        active-WAN tabs (mwan3, ≥2 enabled WANs); the selected tab drives the
+        ISP row, IPv4/IPv6, status chips and the throughput row (per-WAN rates
+        from the WAN device counters, polled with the 5 s health poll), while
+        data usage, sparkline, latency bar and speed test stay on the uplink tab.
+      - Internet: the gateway ports get a tile row (green active / blue WAN /
+        grey disconnected, uplink outlined) with an Active/WAN/Disconnected/
+        ^Uplink legend; the table's Connection cell names the provider on WAN
+        ports; tile tooltips no longer repeat the WAN name.
+      - Verified on the lab router (r45 + dummy0 `wanb` + mwan3, then restored):
+        tip present and old help gone; warn shown + Save disabled at 150%, hidden
+        + enabled at 100%; tabs WAN/WANB with the WANB tab showing its address,
+        status and rate (sparkline/latency hidden); tiles + legend; zero console
+        errors; lab configs md5-identical to the baseline, 192 packages, dummy0
+        and mwan3 gone. Installed r45 on the main router (configs md5-identical;
+        read-only: tabs WAN/WANB, WANB tab values, tiles/legend, both tips, no
+        overflow at 1280/390, zero console/network errors).
+      - Skipped: the weight guard and tab switching were not exercised on the
+        main router (read-only); release `v25.12-2026-12-19` still holds older apks.
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
