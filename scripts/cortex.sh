@@ -12,6 +12,7 @@
 
 REPO="sp4rkiop/luci-cortex-ui"
 RAW="https://raw.githubusercontent.com/$REPO/main"
+API="https://api.github.com/repos/$REPO"
 REL="https://github.com/$REPO/releases"
 ISSUES="https://github.com/$REPO/issues/new"
 PKGS="luci-theme-cortex luci-app-cortex cortex-common cortex-speedtest cortex-latency cortex-clientid cortex-chanai"
@@ -41,23 +42,38 @@ ask() { # ask <varname> [prompt]
 }
 
 # A fetcher that works on stock OpenWrt (uclient-fetch) and elsewhere (curl/wget).
+# Optional 3rd argument is an HTTP header line (e.g. "Accept: application/octet-stream").
 # Output goes to $LOG so a failure shows the real reason. Retries without
 # certificate checks in case the router's ca-bundle is stale (the GitHub release
 # redirect lands on a CDN host), then falls through to curl/wget if present.
-fetch() { # fetch <url> <dest>
+fetch() { # fetch <url> <dest> [header]
 	rm -f "$2" 2>/dev/null
 	if command -v uclient-fetch >/dev/null 2>&1; then
-		uclient-fetch -T 30 -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
-		rm -f "$2" 2>/dev/null
-		uclient-fetch -T 30 --no-check-certificate -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		if [ -n "$3" ]; then
+			uclient-fetch -T 30 --header="$3" -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+			rm -f "$2" 2>/dev/null
+			uclient-fetch -T 30 --header="$3" --no-check-certificate -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		else
+			uclient-fetch -T 30 -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+			rm -f "$2" 2>/dev/null
+			uclient-fetch -T 30 --no-check-certificate -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		fi
 		rm -f "$2" 2>/dev/null
 	fi
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL -o "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		if [ -n "$3" ]; then
+			curl -fsSL -H "$3" -o "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		else
+			curl -fsSL -o "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		fi
 		rm -f "$2" 2>/dev/null
 	fi
 	if command -v wget >/dev/null 2>&1; then
-		wget -q -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		if [ -n "$3" ]; then
+			wget -q --header="$3" -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		else
+			wget -q -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		fi
 		rm -f "$2" 2>/dev/null
 	fi
 	return 1
@@ -114,6 +130,26 @@ manifest_assets() {
 	sed -n 's/^asset=//p' "$MANIFEST" 2>/dev/null
 }
 
+# Echo the API URL for asset $2 from the release JSON file $1.
+asset_api_url() { # asset_api_url <release.json> <name>
+	tr -d ' \t\r\n' < "$1" | awk -v name="$2" '
+	{ s = s $0 }
+	END {
+		p = index(s, "\"name\":\"" name "\"")
+		if (!p) exit
+		rest = substr(s, 1, p - 1)
+		url = ""
+		while ((q = index(rest, "\"url\":\"")) > 0) {
+			rest = substr(rest, q + 7)
+			e = index(rest, "\"")
+			if (!e) break
+			url = substr(rest, 1, e - 1)
+			rest = substr(rest, e)
+		}
+		if (url ~ /\/releases\/assets\/[0-9]+$/) print url
+	}'
+}
+
 # --------------------------------------------------------------- download ----
 # Ensure the 7 package apks are available locally (next to the script, or
 # downloaded from the release). Sets $APKDIR to a dir containing them.
@@ -136,8 +172,23 @@ prepare_apks() {
 	tag=$(manifest_value release)
 	[ -n "$tag" ] || { warn "no release tag in manifest"; return 1; }
 	log "downloading packages from release $tag"
+	# Resolve assets via api.github.com: its headers stay under old
+	# uclient-fetch's 4 KiB line limit, and Accept: application/octet-stream
+	# redirects straight to the release CDN. Falls back to the github.com
+	# release URL if the API call or lookup fails.
+	api_json=$WORK/release.json
+	api_ok=0
+	if fetch "$API/releases/tags/$tag" "$api_json" 2>/dev/null && [ -s "$api_json" ]; then
+		api_ok=1
+	fi
 	for a in $(manifest_assets); do
 		[ -n "$a" ] || continue
+		url=
+		[ "$api_ok" = 1 ] && url=$(asset_api_url "$api_json" "$a")
+		if [ -n "$url" ]; then
+			fetch "$url" "$APKDIR/$a" "Accept: application/octet-stream" && continue
+			rm -f "$APKDIR/$a" 2>/dev/null
+		fi
 		fetch "$REL/download/$tag/$a" "$APKDIR/$a" || {
 			warn "download failed: $a"
 			last=$(grep . "$LOG" 2>/dev/null | tail -n1)
