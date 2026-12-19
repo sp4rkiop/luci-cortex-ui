@@ -12,6 +12,7 @@
 'require cortex.dashw as dashw';
 
 'require cortex.chanai as chanai';
+'require cortex.mwan3 as mwan3';
 'require cortex.radio as radio';
 'require cortex.nlbw as nlbw';
 
@@ -126,7 +127,7 @@ return view.extend({
 			cfgs.then((h) => h.indexOf('sqm') >= 0 || null),
 			data.isp(null), L.resolveDefault(data.deviceIcons(), false),
 			cfgs.then((h) => h.indexOf('ddns') >= 0 ? L.resolveDefault(callCerts(), []) : []),
-			data.loadCss('dash'), L.resolveDefault(callRouter(), null) ]);
+			data.loadCss('dash'), L.resolveDefault(callRouter(), null), mwan3.status() ]);
 	},
 
 	/* DDNS names with an issued SSL certificate (Settings › Internet ›
@@ -148,10 +149,11 @@ return view.extend({
 			E('a', { 'class': 'u-ssl', 'href': L.url('admin/settings/internet'), 'data-tip': names.join(', ') }, [ cui.icon('lock') ]), t ]);
 	},
 
-	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs, , router ]) {
+	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs, , router, mw ]) {
 		this.certs = certs || [];
 		this.snap = snap;
 		this.router = router;
+		this.mw = mw;
 		this.isp = isp;
 		this.devIcons = devIcons;
 		this.haveSqm = sqm != null;
@@ -181,6 +183,11 @@ return view.extend({
 		this.hwCard = E('section', { 'class': 'u-box u-console' }, [
 			E('div', { 'class': 'u-hw-h' }, [ _('Router health') ]),
 			this.hwBody
+		]);
+		this.mwBody = E('div');
+		this.mwCard = E('section', { 'class': 'u-box u-console', 'hidden': '' }, [
+			E('div', { 'class': 'u-hw-h' }, [ _('Multi-WAN') ]),
+			this.mwBody
 		]);
 
 		/* a speed test borrows the throughput row and its sparkline */
@@ -287,11 +294,13 @@ return view.extend({
 		data.poll(() => this.history(), 60);
 		data.poll(() => this.loadApps().then(() => dashw.draw(this)), 120);
 		/* Router health: its own samples for the CPU and memory sparklines */
-		data.poll(() => L.resolveDefault(callRouter(), null).then((r) => {
+		data.poll(() => Promise.all([ L.resolveDefault(callRouter(), null), mwan3.status() ]).then(([ r, mw ]) => {
 			if (r) {
 				this.router = r;
 				this.drawRouterHealth();
 			}
+			this.mw = mw;
+			this.drawMultiWan();
 		}), 5);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
@@ -937,6 +946,7 @@ return view.extend({
 				this.speed.node
 			]),
 			this.hwCard,
+			this.mwCard,
 			s.radios.length ? E('section', { 'class': 'u-box u-console' }, [
 				E('a', { 'class': 'u-kv u-wspeed-h', 'href': L.url('admin/settings/wifi') }, [ E('span', {}, [ _('Default WiFi Speeds') ]),
 					E('span', {}, [ _('Per Radio'), cui.icon('chevron-right') ]) ]),
@@ -949,6 +959,41 @@ return view.extend({
 
 		dashw.draw(this);
 		this.drawRouterHealth();
+		this.drawMultiWan();
+	},
+
+	/* Multi-WAN strip in the console column (mwan3, only when configured) */
+	drawMultiWan() {
+		const mw = this.mw;
+		const show = !!(mw && mw.configured);
+
+		if (!this.mwCard)
+			return;
+		this.mwCard.hidden = !show;
+		if (!show)
+			return;
+
+		dom.content(this.mwBody, [
+			E('div', { 'class': 'u-kv' }, [ E('span', {}, [ _('Mode') ]), E('span', {}, [ mwan3.MODE[mw.mode] || mw.mode ]) ]),
+			...mw.conns.filter((w) => w.enabled).map((w) => {
+				const tag = mw.isPrimary(w.name) ? data.chip(_('Primary'), 'info')
+					: mw.isActive(w.name) ? data.chip(_('Active'), 'ok') : null;
+				const wait = w.status == 'connecting' || w.status == 'disconnecting';
+
+				return E('div', { 'class': 'u-kv' }, [
+					E('span', {}, [ data.netLabel(w.name) ]),
+					E('span', {}, [
+						tag || '', tag ? ' ' : '',
+						data.chip(w.online ? _('Online') : wait ? _('Connecting') : _('Offline'), w.online ? 'ok' : wait ? 'warn' : 'bad')
+					])
+				]);
+			}),
+			mw.pbr?.installed ? E('div', { 'class': 'u-kv' }, [
+				E('span', {}, [ _('Policy routing') ]),
+				E('span', {}, [ mw.pbr.enabled ? (mw.pbr.running ? _('Running') : _('Not running')) : _('Off') ])
+			]) : '',
+			E('div', { 'class': 'u-slinks' }, [ E('a', { 'href': L.url('admin/settings/internet') }, [ _('Manage Multi-WAN') ]) ])
+		]);
 	},
 
 	/* Router health card in the console column: CPU and memory with

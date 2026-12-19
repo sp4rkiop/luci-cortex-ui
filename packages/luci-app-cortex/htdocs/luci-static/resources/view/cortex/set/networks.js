@@ -7,6 +7,7 @@
 'require cortex.vlan as vlan';
 'require cortex.vlanui as vui';
 'require cortex.ui as cui';
+'require cortex.mwan3 as mwan3';
 
 /*
  * Settings > Networks: the local networks (static interfaces outside the
@@ -30,7 +31,7 @@ return view.extend({
 	load() {
 		return Promise.all([ set.useStyles(), uci.load([ 'network', 'dhcp', 'firewall', 'system' ]), set.ifaces(), set.leases(),
 			/* addresses of every device: netifd does not know the ones tailscaled sets */
-			data.netDevices() ]);
+			data.netDevices(), mwan3.status() ]);
 	},
 
 	/* uplinks with a delegated prefix: [ { name, label, prefix, len } ] (netifd's
@@ -43,8 +44,9 @@ return view.extend({
 		});
 	},
 
-	render([ , , ifaces, leases, devs ]) {
+	render([ , , ifaces, leases, devs, mw ]) {
 		this.devs = devs || {};
+		this.mw = mw;
 		this.live = {};
 		ifaces.forEach((i) => this.live[i.interface] = i);
 		this.leases = leases.dhcp_leases || [];
@@ -142,6 +144,7 @@ return view.extend({
 				[ _('IP Leases'), (s) => { const p = this.pool(s, set.dhcpOf(s['.name'])); return p ? `${p.used} / ${p.size}` : null; }, 'u-nwc-l' ],
 				[ _('Available'), (s) => { const p = this.pool(s, set.dhcpOf(s['.name'])); return p ? String(p.size - p.used) : null; }, 'u-nwc-a' ]
 			].filter(Boolean), this.nets(), (s) => set.VPN_PROTO.test(s.proto || '') ? (window.location = L.url('admin/network/network')) : this.edit(s), _('No local networks.')), [ [ _('Create New'), () => this.edit(null) ], [ _('Manage'), L.url('admin/network/network') ] ]),
+			this.mw?.configured ? set.box(_('Multi-WAN'), 'split', mwan3.summary(set, this.mw), [ [ _('Manage'), L.url('admin/settings/internet') ] ], 'networks-mwan3') : '',
 			vm && !vm.filtering && vids ? set.info(_('VLAN filtering is off on the LAN bridge, so every port carries every VLAN. The first change in a port profile turns it on.')) : '',
 			this.globals(),
 			set.links([

@@ -1,6 +1,6 @@
 {
 	"luci-app-cortex": {
-		"description": "Grant access to the Cortex views (dashboard, devices, clients, ports, topology, insights, events), client actions, client naming and the settings pages (including the Policy Engine and Management, the Overview page's WireGuard servers, and the Internet page's SQM, UPnP and Dynamic DNS settings and its WiFi scan for a WiFi Internet connection)",
+		"description": "Grant access to the Cortex views (dashboard, devices, clients, ports, topology, insights, events), client actions, client naming and the settings pages (including the Policy Engine, Management, the Overview page's WireGuard servers, the Internet page's SQM, UPnP, Dynamic DNS and WiFi scan settings, and native multi-WAN (mwan3) and policy routing (pbr))",
 		"read": {
 			"ubus": {
 				"system": [ "board", "info" ],
@@ -20,7 +20,9 @@
 				"cortex.health": [ "status", "router" ],
 				"cortex.wan": [ "certs" ],
 				"luci.ddns": [ "get_services_status", "get_ddns_state", "get_env" ],
-				"luci.upnp": [ "get_status" ]
+				"luci.upnp": [ "get_status" ],
+				"luci.pbr": [ "getInitStatus" ],
+				"mwan3": [ "status" ]
 			},
 			"file": {
 				"/sys/devices/system/cpu/online": [ "read" ],
@@ -43,7 +45,7 @@
 				"/usr/share/ddns/custom/*": [ "read" ],
 				"/usr/share/ddns/list": [ "read" ]
 			},
-			"uci": [ "network", "dhcp", "firewall", "wireless", "system", "luci", "sqm", "upnpd", "ddns", "dropbear", "acme", "uhttpd", "ttyd" ],
+			"uci": [ "network", "dhcp", "firewall", "wireless", "system", "luci", "sqm", "upnpd", "ddns", "dropbear", "acme", "uhttpd", "ttyd", "mwan3", "pbr" ],
 			"cgi-io": [ "exec" ]
 		},
 		"write": {
@@ -59,7 +61,7 @@
 				"luci.wireguard": [ "generateKeyPair", "getPublicAndPrivateKeyFromPrivate", "generatePsk" ],
 				"system": [ "reboot" ]
 			},
-			"uci": [ "dhcp", "firewall", "network", "wireless", "system", "luci", "sqm", "upnpd", "ddns", "dropbear", "acme", "uhttpd", "ttyd" ]
+			"uci": [ "dhcp", "firewall", "network", "wireless", "system", "luci", "sqm", "upnpd", "ddns", "dropbear", "acme", "uhttpd", "ttyd", "mwan3", "pbr" ]
 		}
 	}
 }

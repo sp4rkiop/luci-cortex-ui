@@ -14,6 +14,7 @@
 'require cortex.wifiwan as wifiwan';
 'require cortex.wifiwanui as wwui';
 'require cortex.chanai as chanai';
+'require cortex.mwan3 as mwan3';
 'require cortex.ui as cui';
 'require ui';
 'require rpc';
@@ -40,12 +41,13 @@ return view.extend({
 			/* no wireless config on a router without radios */
 			.then(() => set.quiet(uci.load('wireless'), null)).then(() => wanform.load()), set.ifaces(), set.ports(), data.load(),
 			speedtest.schedule(), speedtest.history(20), latency.status(), set.loadOpt([ 'sqm' ]),
-			data.isp(null), multiwan.status() ]);
+			data.isp(null), multiwan.status(), mwan3.status() ]);
 	},
 
-	render([ , , ifaces, ports, snap, sched, hist, lat, , isp, mwan ]) {
+	render([ , , ifaces, ports, snap, sched, hist, lat, , isp, mwan, mw ]) {
 		this.isp = isp;
 		this.mwan = mwan;
+		this.mw = mw;
 		const speed = location.hash == '#speedtest';
 		const accel = location.hash == '#offload';
 		const latHash = location.hash == '#latency';
@@ -231,8 +233,11 @@ return view.extend({
 				const st = this.live[s['.name']];
 				const el = set.status(st?.up, data.netLabel(s['.name']));
 				const why = wan.downWhy(st);
+				const mw = this.mw;
 
 				if (why) { el.append(E('span', { 'class': 'u-muted' }, [ ` · ${why[0]}` ])); el.dataset.tip = why[1]; }
+				if (mw?.isPrimary(s['.name'])) el.append(' ', set.chip(_('Primary'), 'info'));
+				else if (mw?.isActive(s['.name'])) el.append(' ', set.chip(_('Active'), 'ok'));
 				return el;
 			} ],
 			[ _('Interface'), (s) => TYPE[s.proto] || s.proto ],
@@ -286,11 +291,21 @@ return view.extend({
 				_('Pause frames are negotiated by the port hardware (%d of %d ports).').format(on, known.length) : _('Not reported by the ports.') ]) ]);
 		});
 
+		const mw = this.mw;
+		const wanNames = wans.map((s) => s['.name']);
+		const mwWans = [ ...new Set([ ...wanNames, ...((mw?.conns || []).filter((w) => w.enabled).map((w) => w.name)) ]) ];
+		const reloadMw = () => mwan3.status().then((m) => { this.mw = m; this.list(); });
+
 		dom.content(this.root, [
 			...wwui.clashBoxes(Object.values(this.live)),
 			set.box(null, null, set.table(cols, wans, (s) => this.edit(s)), [ [ _('Create New'), () => this.edit(null) ] ]),
-			/* failover / load balance (package cortex-multiwan) */
-			this.mwan ? E('div', { 'id': 'u-multiwan' }, set.box(_('WAN Mode'), 'split', multiwan.settings(set, this.mwan,
+			/* native multi-WAN (package mwan3) and policy routing (package pbr) */
+			mw?.installed ? E('div', { 'id': 'u-mwan3' }, set.box(_('Multi-WAN'), 'split',
+				mwan3.settings(set, mw, reloadMw, wanNames), null, 'internet-mwan3')) : '',
+			mw?.pbr?.installed ? E('div', { 'id': 'u-pbr' }, set.box(_('Policy Routing'), 'route',
+				mwan3.pbrSettings(set, mw.pbr, reloadMw, mwWans), null, 'internet-pbr')) : '',
+			/* failover / load balance (package cortex-multiwan), unless mwan3 is in charge */
+			this.mwan && !mw?.configured ? E('div', { 'id': 'u-multiwan' }, set.box(_('WAN Mode'), 'split', multiwan.settings(set, this.mwan,
 				() => multiwan.status().then((m) => { this.mwan = m; this.list(); })), null, 'internet-multiwan')) : '',
 			E('div', { 'class': 'u-it-ports' }, [
 				set.table([

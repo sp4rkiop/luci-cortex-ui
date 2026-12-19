@@ -48,6 +48,10 @@
 /* two-column form: 256 px labels, 345 px controls, 40 px pitch */
 .u-form { padding: 4px 0; }
 .u-frow { display: grid; grid-template-columns: 256px minmax(0, 345px); column-gap: 0; min-height: 40px; }
+.u-mw-tbl { margin-top: 8px; }
+.u-mw-tgt { margin-top: 8px; }
+.u-mw-tgt > summary { cursor: pointer; color: var(--u-blue); font-size: 13px; line-height: 20px; }
+.u-mw-tgt > .u-form { padding-top: 4px; }
 .u-frow[hidden] { display: none; }
 .u-flabel { padding: 10px 16px 0 0; color: var(--u-t2); font-size: 13px; line-height: 20px; }
 .u-fctl { padding: 4px 0; min-width: 0; }
