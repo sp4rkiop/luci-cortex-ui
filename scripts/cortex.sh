@@ -41,17 +41,26 @@ ask() { # ask <varname> [prompt]
 }
 
 # A fetcher that works on stock OpenWrt (uclient-fetch) and elsewhere (curl/wget).
+# Output goes to $LOG so a failure shows the real reason. Retries without
+# certificate checks in case the router's ca-bundle is stale (the GitHub release
+# redirect lands on a CDN host), then falls through to curl/wget if present.
 fetch() { # fetch <url> <dest>
+	rm -f "$2" 2>/dev/null
 	if command -v uclient-fetch >/dev/null 2>&1; then
-		uclient-fetch -q -O "$2" "$1" 2>>"$LOG"
-	elif command -v curl >/dev/null 2>&1; then
-		curl -fsSL -o "$2" "$1" 2>>"$LOG"
-	elif command -v wget >/dev/null 2>&1; then
-		wget -q -O "$2" "$1" 2>>"$LOG"
-	else
-		warn "need uclient-fetch, curl or wget to download"
-		return 1
+		uclient-fetch -T 30 -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		rm -f "$2" 2>/dev/null
+		uclient-fetch -T 30 --no-check-certificate -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		rm -f "$2" 2>/dev/null
 	fi
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL -o "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		rm -f "$2" 2>/dev/null
+	fi
+	if command -v wget >/dev/null 2>&1; then
+		wget -q -O "$2" "$1" >>"$LOG" 2>&1 && [ -s "$2" ] && return 0
+		rm -f "$2" 2>/dev/null
+	fi
+	return 1
 }
 
 # ------------------------------------------------------------- environment ----
@@ -129,7 +138,12 @@ prepare_apks() {
 	log "downloading packages from release $tag"
 	for a in $(manifest_assets); do
 		[ -n "$a" ] || continue
-		fetch "$REL/download/$tag/$a" "$APKDIR/$a" || { warn "download failed: $a"; return 1; }
+		fetch "$REL/download/$tag/$a" "$APKDIR/$a" || {
+			warn "download failed: $a"
+			last=$(grep . "$LOG" 2>/dev/null | tail -n1)
+			[ -n "$last" ] && warn "  $last"
+			return 1
+		}
 	done
 	# verify all present
 	for p in $PKGS; do
