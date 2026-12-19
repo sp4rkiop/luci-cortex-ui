@@ -557,6 +557,34 @@ users lose nothing. Easy to reverse.
       Internet Multi-WAN/Policy Routing boxes match the existing mwan3/pbr
       config (with "Advanced Interfaces") at 1280 and 390 px with no overflow;
       Networks summary matches; zero console/network errors; routes stayed up.
+    - **r43 UI fixes + main-router install (2026-12-20, commit `81445f5`).**
+      - Multi-WAN rows are rebuilt from the saved metric (not the WAN table
+        order), so a saved priority order sticks; the Primary tag follows the
+        first checked row while editing. Load-balance weights show and edit as
+        a percent of 100. Primary-only mode has a Primary WAN dropdown. The
+        mode help is three lines (one per mode).
+      - Dashboard Multi-WAN rows show each WAN's IPv4 (second line), ISP
+        logo/name (when known), Primary/Active tag and Online chip.
+      - WAN table's other-WAN ISP read `this.ispW[iface]` but `cortex.isp wans`
+        replies `{ wans: { iface: ... } }`; now reads `w.wans` (and the pending
+        retry checks `w.wans`).
+      - **WANB ISP still unknown on the main router:** `cortex-isp` binds curl
+        with `--interface <device>`; WANB's `lan1` also carries the LAN-side
+        address, so the source picks the wrong address and fails. Binding by
+        the WAN address instead reaches the Internet via the primary route and
+        returns the primary WAN's ISP, so that change was reverted. On the
+        WAN table, WAN and ONU (same port sibling) show an ISP; WANB/onu_g3
+        show `-`.
+      - Installed r43 on the main router (configs md5-identical; read-only
+        check: Dashboard rows `WAN <ip> <isp> Primary Online`,
+        `WANB <ip> Online`, `Policy routing Running`, card 298 px no overflow;
+        Internet box three-line help, failover rows 1 WAN / 2 WANB, balance
+        inputs 50% / 50%, primary-only dropdown WAN/WANB, up/down click moves
+        WANB to 1 with Primary and restores; Networks summary matches; 390 px
+        no overflow; zero console/network errors). Dashboard still has the
+        pre-existing horizontal overflow at 1280 from a `.u-dring-t` widget
+        table (not the Multi-WAN card). Save paths for the new percent/primary
+        controls were not run on the production router.
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
