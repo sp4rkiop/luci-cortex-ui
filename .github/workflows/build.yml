@@ -1,10 +1,5 @@
 name: build apk
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       openwrt_ref:
@@ -16,6 +11,10 @@ on:
         type: boolean
         required: false
         default: false
+      tag_name:
+        description: 'Release tag to create (only when publish=true)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -103,15 +102,15 @@ jobs:
           path: apks/
           retention-days: 30
 
-      # Release is created on a v* tag push, or on a manual dispatch with
-      # publish=true. The watcher (watch-release.yml) does NOT publish on its
-      # own — a human reviews and triggers this (the manual approval gate).
+      # Release is created only on a manual dispatch with publish=true and a
+      # tag_name. The watcher (watch-release.yml) never publishes on its own —
+      # a human reviews the issue and runs this workflow (the approval gate).
       - name: Create release
-        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true')
+        if: github.event.inputs.publish == 'true' && github.event.inputs.tag_name != ''
         uses: softprops/action-gh-release@v2
         with:
           files: apks/*.apk
           generate_release_notes: true
-          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
+          tag_name: ${{ github.event.inputs.tag_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
