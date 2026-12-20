@@ -1016,7 +1016,7 @@ return view.extend({
 				tabs ? E('div', { 'class': 'u-wtabs' }, conns.map((w) => E('button', {
 					'type': 'button', 'class': `u-wtab${w.name == sel ? ' on' : ''}`, 'aria-pressed': String(w.name == sel),
 					'data-tip': w.online ? _('Online') : w.status || null,
-					'click': () => { this.wanSel = w.name; this.draw(); }
+					'click': () => { this.wanSel = w.name; this.draw(); this.uptime(); }
 				}, [ data.netLabel(w.name) ]))) : '',
 				E('div', {}, cui.kv([
 					/* the ISP (logo and name) in place of the globe and interface, once known */
