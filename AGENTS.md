@@ -867,6 +867,12 @@ users lose nothing. Easy to reverse.
         `chanaiSt`; the poll refreshes the snapshot again. Lab: zero exceptions
         past the 30 s tick, console card renders, no overflow. Release manifest
         not republished.
+      - **Main router upgraded r57→r59 (2026-12-20, read-only check).** Config
+        md5s unchanged, both WAN routes and the default route intact, uptime
+        continuous (no reboot). Dashboard WAN/WANB tabs and the per-WAN speed-test
+        tooltip still work (the two tabs show different last results, no ISP
+        label), Internet page shows the Multi-WAN and Speed Test boxes, 1280/390 px
+        no overflow, zero console/network errors.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
