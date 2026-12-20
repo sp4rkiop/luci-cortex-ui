@@ -13,11 +13,15 @@
 // object cortex.isp, never more than once at a time. The file names and
 // the rules around them are in /usr/share/ucode/cortex/isp.uc.
 //
-// usage: cortex-isp <key> [<device> 4|6]
+// usage: cortex-isp <key> [<device> 4|6 | --mwan3 <iface> 4|6]
 //   key: what the result belongs to (see cortex-isp.uc). With a device: ask
 //   through that WAN (curl --interface, IPv4 or IPv6) and write
 //   /tmp/cortex/isp-<device>.json instead, for the other WANs' rows on
 //   Settings > Internet (needs curl; without it the answer is an error).
+//   With --mwan3 <iface>: ask through that mwan3 interface (mwan3 use
+//   <iface> curl, which binds device, source and mark) and write
+//   /tmp/cortex/isp-mwan3-<iface>.json; stderr is discarded because mwan3
+//   prints the interface's source address there.
 //
 // Licensed to the public under the Apache License 2.0.
 
@@ -26,6 +30,7 @@
 import { popen, open, writefile, rename, mkdir, unlink, access } from 'fs';
 import * as isp from 'cortex.isp';
 import { valid_netdev } from 'cortex.netdev';
+import { valid_iface } from 'cortex.mwan3';
 
 /* Cloudflare's speed test origin: the metadata URL, and the Referer it wants */
 const ORIGIN = 'https://speed.cloudflare.com', URL = `${ORIGIN}/meta`;
@@ -48,11 +53,18 @@ function known_name(asn) {
 
 mkdir(isp.DIR);
 
-const DEV = valid_netdev(ARGV[1]) ? ARGV[1] : null;
-const FAM = ARGV[2] == '6' ? '6' : '4';
-const files = isp.paths(DEV);
-const cmd = !DEV ? `uclient-fetch -q -T ${isp.TIMEOUT} -U '${AGENT}' --header='${REFERER}' -O - '${URL}'` :
-	access('/usr/bin/curl', 'x') ? `curl -s -m ${isp.TIMEOUT} -${FAM} --interface '${DEV}' -A '${AGENT}' -H '${REFERER}' '${URL}'` : null;
+const MW = ARGV[1] == '--mwan3';
+const MARKED = MW ? valid_iface(ARGV[2]) : null;
+const DEV = MW ? null : valid_netdev(ARGV[1]) ? ARGV[1] : null;
+const FAM = ARGV[MARKED ? 3 : 2] == '6' ? '6' : '4';
+const files = isp.paths(MARKED ? `mwan3-${MARKED}` : DEV);
+const curl = access('/usr/bin/curl', 'x')
+	? `curl -s -m ${isp.TIMEOUT} -${FAM} ${MARKED ? '' : `--interface '${DEV}' `}-A '${AGENT}' -H '${REFERER}' '${URL}'`
+	: null;
+const cmd = MW ? (MARKED && curl && access('/usr/sbin/mwan3', 'x') && access('/lib/mwan3/libwrap_mwan3_sockopt.so.1.0', 'r')
+		? `/usr/sbin/mwan3 use ${MARKED} ${curl}` : null) :
+	DEV ? curl :
+	`uclient-fetch -q -T ${isp.TIMEOUT} -U '${AGENT}' --header='${REFERER}' -O - '${URL}'`;
 const p = cmd ? popen(`${cmd} 2>/dev/null`, 'r') : null;
 const body = p?.read('all');
 
@@ -64,9 +76,10 @@ try { d = json(body ?? ''); }
 catch (e) { d = null; }
 
 const asn = +(d?.asn ?? 0);
+const err = !cmd ? (MW ? 'mwan3 is not available' : 'curl is not installed') : !length(body) ? 'no answer' : 'no AS number in the answer';
 const res = asn > 0
 	? { asn, name: known_name(asn) ?? isp.short_name(d.asOrganization, isp.asn_words()), org: d.asOrganization ?? null, country: d.country ?? null, time: time(), key: ARGV[0] ?? null, error: null }
-	: { asn: null, name: null, org: null, country: null, time: time(), key: ARGV[0] ?? null, error: !cmd ? 'curl is not installed' : !length(body) ? 'no answer' : 'no AS number in the answer' };
+	: { asn: null, name: null, org: null, country: null, time: time(), key: ARGV[0] ?? null, error: err };
 
 writefile(`${files.out}.tmp`, sprintf('%J\n', res));
 rename(`${files.out}.tmp`, files.out);

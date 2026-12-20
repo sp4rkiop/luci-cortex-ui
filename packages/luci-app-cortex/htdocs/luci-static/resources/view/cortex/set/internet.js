@@ -210,13 +210,23 @@ return view.extend({
 		history.replaceState(null, '', location.pathname);
 		const wans = this.wans();
 		const gw = this.snap?.uplink;
-		/* the uplink: the Internet Latency targets; another WAN: the
-		 * failover probe's round trip through it (WAN Mode) */
+		/* the uplink: the Internet Latency targets; another WAN: its own
+		 * per-WAN probes when mwan3 is present, else the failover probe's
+		 * round trip through it (WAN Mode) */
 		const lat = (s) => {
 			const n = s['.name'];
 
 			if (!this.live[n]?.up)
 				return null;
+
+			const lw = (this.lat?.wans || []).find((w) => w.name == n && !w.error);
+
+			if (lw) {
+				const t = Object.values(lw.targets || {}).filter((x) => x.enabled !== false && x.current != null)[0];
+
+				return t ? `${Math.round(t.current)} ms` : null;
+			}
+
 			if (this.isUplink(n)) {
 				const t = this.lat?.targets?.filter((x) => x.enabled !== false && x.current != null)[0];
 

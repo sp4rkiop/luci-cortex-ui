@@ -8,7 +8,7 @@ pkg=$(dirname "$here")
 top=$(cd "$pkg/../.." && pwd)
 UCODE=${UCODE:-$top/openwrt/staging_dir/hostpkg/bin/ucode}
 [ -x "$UCODE" ] || UCODE=$(command -v ucode)
-LIBS="-L $pkg/files/lib/*.uc -L $top/openwrt/staging_dir/hostpkg/lib/ucode/*.so"
+LIBS="-L $pkg/files/lib/*.uc -L $pkg/../cortex-common/files/lib/*.uc -L $top/openwrt/staging_dir/hostpkg/lib/ucode/*.so"
 
 tmp=$(mktemp -d)
 srv=
@@ -81,4 +81,51 @@ PY
 # the second run fetched nothing (only the /hits request itself in between)
 after=$(hits)
 [ "$after" -eq $((before + 1)) ] || { echo "FAIL icons fetched again ($before -> $after)"; exit 1; }
+
+# per-WAN probes through "mwan3 use <iface> <worker>": a fake wrapper that
+# runs the command, failing for the "bad" interface; each WAN keeps its own
+# history and worker state, and the failed WAN records no target data
+cat > "$tmp/worker" <<EOF
+#!/bin/sh
+set -f
+exec "$UCODE" -S $LIBS "$pkg/files/cortex-latency.uc" "\$@"
+EOF
+cat > "$tmp/fake-mwan3" <<'EOF'
+#!/bin/sh
+[ "$1" = use ] && [ -n "$2" ] && [ -n "$3" ] || exit 2
+[ "$2" = bad ] && exit 3
+shift 2
+exec "$@"
+EOF
+chmod +x "$tmp/worker" "$tmp/fake-mwan3"
+cat > "$tmp/cfg-wan.json" <<EOF
+{ "settings": { "interval": "30", "count": "2" },
+  "targets": [
+    { "id": "tcp", "name": "Fake", "host": "127.0.0.1", "method": "tcp" },
+    { "id": "loop", "name": "Loop", "host": "::1", "method": "auto" } ] }
+EOF
+cli daemon --config "$tmp/cfg-wan.json" --run "$tmp/run-wan" --port "$tcp" --wan-list wan,wanb,bad \
+	--mwan3 "$tmp/fake-mwan3" --worker "$tmp/worker" --cycles 2 --sleep-ms 50 --no-icons 1 --quiet 1
+
+python3 - "$tmp" <<'PY'
+import json, os, sys
+t = sys.argv[1]
+s = json.load(open(t + '/run-wan/status.json'))
+ws = {w['name']: w for w in s['wans']}
+assert list(ws) == ['wan', 'wanb', 'bad'], list(ws)
+assert ws['bad']['error'] == 'probe failed' and ws['bad']['targets'] == {}, ws['bad']
+for n in ('wan', 'wanb'):
+    w = ws[n]
+    assert w['error'] is None and w['active'] is True, w
+    assert set(w['targets']) == {'tcp'}, w['targets'].keys()
+    f = w['targets']['tcp']
+    assert f['method'] == 'tcp' and f['last']['sent'] == 2 and f['last']['lost'] == 0, f
+    assert f['stats']['samples'] == 2 and len(f['spark']) == 2, f
+    h = open(t + '/run-wan/hist-wan/' + n + '/tcp').read().splitlines()
+    assert h[0] == '# 127.0.0.1' and len(h) == 3 and h[1].endswith(' t'), h
+    st = json.load(open(t + '/run-wan/wan-%s-4.state' % n))
+    assert 'tcp' in st and st['tcp']['host'] == '127.0.0.1', st
+assert not os.path.exists(t + '/run-wan/wan-bad-4.state')
+print('wan: tcp %.2f ms on wan and wanb; failed interface has no data' % ws['wan']['targets']['tcp']['stats']['avg'])
+PY
 echo "cli: ok"

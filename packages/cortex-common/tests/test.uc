@@ -5,6 +5,7 @@
 
 import * as fs from 'fs';
 import * as common from 'cortex.common';
+import * as mwan3 from 'cortex.mwan3';
 
 let pass = 0, fail = 0;
 
@@ -75,6 +76,42 @@ eq(common.crontab_update(`L ${T}`, T, cf, 'exit 3', lk).ok, false, 'crontab: a f
 /* constants */
 eq(common.CRONTAB_LOCK, '/var/lock/cortex-crontab.lock', 'the shared crontab lock');
 ok(length(filter(common.PROBE_TARGETS, (a) => !(a in common.PUBLIC_RESOLVERS))) == 0, 'probe targets are public resolvers');
+
+/* mwan3: interface groups, up/enabled and the interface carrying traffic */
+eq(mwan3.valid_iface('wanb'), 'wanb', 'mwan3: valid interface');
+for (let n in [ 'wan;reboot', 'wan-b', 'wanb6x12345678901', '', null ])
+	eq(mwan3.valid_iface(n), null, `mwan3: refused ${sprintf('%J', n)}`);
+
+const ifs = [
+	{ name: 'wan', family: 'ipv4', enabled: '1' },
+	{ name: 'wan6', family: 'ipv6', enabled: '1' },
+	{ name: 'wanb', family: 'ipv4', enabled: '1' },
+	{ name: 'wanb6', family: 'ipv6', enabled: '1' }
+];
+const mst = {
+	interfaces: {
+		wan: { up: true, enabled: true }, wan6: { up: true, enabled: true },
+		wanb: { up: true, enabled: true }, wanb6: { up: false, enabled: false }
+	},
+	policies: {
+		ipv4: { p: [ { interface: 'wan', percent: 100 } ] },
+		ipv6: { p: [ { interface: 'wan6', percent: 100 } ] }
+	}
+};
+const mw = mwan3.active_wans(ifs, mst);
+eq(map(mw, (g) => g.name), [ 'wan', 'wanb' ], 'mwan3: companion groups');
+eq(mw[0].active && !mw[1].active, true, 'mwan3: active policy interface');
+eq(mw[0].members['4'].iface, 'wan', 'mwan3: IPv4 member');
+eq(mw[0].members['6'].iface, 'wan6', 'mwan3: IPv6 member');
+eq(mw[1].members['6'].up, false, 'mwan3: disabled IPv6 companion down');
+eq(mwan3.member_of(mw[1], 4).iface, 'wanb', 'mwan3: member_of IPv4');
+eq(mwan3.member_of(mw[1], 'ipv6'), null, 'mwan3: member_of down IPv6');
+mst.interfaces.wanb6 = { up: true, enabled: true };
+const mw2 = mwan3.active_wans(ifs, mst);
+eq(!!mwan3.member_of(mw2[1], 6), true, 'mwan3: up IPv6 companion');
+mst.policies.ipv4.p = [ { interface: 'wanb', percent: 100 } ];
+eq(map(mwan3.active_wans(ifs, mst), (g) => g.active), [ false, true ], 'mwan3: failover active moved');
+eq(mwan3.active_wans(ifs, null), [], 'mwan3: not running');
 
 print(`cortex-common: ${pass} passed, ${fail} failed\n`);
 exit(fail ? 1 : 0);

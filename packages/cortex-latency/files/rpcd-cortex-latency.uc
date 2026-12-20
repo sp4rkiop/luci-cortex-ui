@@ -95,6 +95,18 @@ const methods = {
 			const cfg = config(c);
 			const st = readjson(`${RUN}/status.json`) ?? {};
 			const ts = st.targets ?? {};
+			const fields = (t, d) => {
+				const s = d?.stats ?? {};
+
+				return {
+					id: t.id, name: t.name, host: t.host, enabled: t.enabled, method: t.method,
+					address: d?.address, probe: d?.method, error: d?.error,
+					current: d?.last?.avg, avg: s.avg, min: s.min, max: s.max, jitter: s.jitter, loss: s.loss,
+					samples: s.samples ?? 0, last: d?.last?.t,
+					spark: d?.spark ?? [],
+					icon: icon_state(t.id, t.host)
+				};
+			};
 
 			return {
 				running: alive(st.pid ?? 0),
@@ -105,29 +117,29 @@ const methods = {
 				defaults: lat.DEFAULTS,
 				intervals: lat.INTERVALS,
 				tcp_port: lat.TCP_PORT,
-				targets: map(cfg.targets, (t) => {
-					/* the daemon's data only while it is for this host */
-					const d = ts[t.id]?.host == t.host ? ts[t.id] : null;
-					const s = d?.stats ?? {};
+				targets: map(cfg.targets, (t) => fields(t, ts[t.id]?.host == t.host ? ts[t.id] : null)),
+				wans: map(st.wans ?? [], (w) => {
+					const wt = {};
 
-					return {
-						id: t.id, name: t.name, host: t.host, enabled: t.enabled, method: t.method,
-						address: d?.address, probe: d?.method, error: d?.error,
-						current: d?.last?.avg, avg: s.avg, min: s.min, max: s.max, jitter: s.jitter, loss: s.loss,
-						samples: s.samples ?? 0, last: d?.last?.t,
-						spark: d?.spark ?? [],
-						icon: icon_state(t.id, t.host)
-					};
+					for (let t in cfg.targets) {
+						const d = w.targets?.[t.id];
+
+						if (d?.host == t.host)
+							wt[t.id] = fields(t, d);
+					}
+
+					return { name: w.name, active: w.active === true, ifaces: w.ifaces ?? [], error: w.error ?? null, targets: wt };
 				})
 			};
 		}
 	},
 
 	history: {
-		args: { target: '', range: '' },
+		args: { target: '', range: '', wan: '' },
 		call: function(req) {
 			const id = lat.valid_id(req.args?.target);
 			const range = req.args?.range ?? '1h';
+			const wan = req.args?.wan ? lat.wan_valid(req.args.wan) : null;
 
 			if (!id)
 				return { error: 'target must be a target id' };
@@ -135,16 +147,19 @@ const methods = {
 			if (!(range in [ '1h', '24h' ]))
 				return { error: 'range must be 1h or 24h' };
 
+			if (req.args?.wan && !wan)
+				return { error: 'wan must be an mwan3 interface name' };
+
 			const host = cursor().get(CONF, id, 'host');
 
 			if (!host)
 				return { error: 'no such target' };
 
 			const span = range == '1h' ? 3600 : 86400;
-			const recs = lat.hist_read(`${RUN}/hist/${id}`, host, time() - span);
+			const recs = lat.hist_read(lat.hist_path(RUN, id, wan), host, time() - span);
 			const step = range == '1h' ? 0 : 300;
 
-			return { target: id, range, step: step || 60, points: lat.series(recs, step), stats: lat.stats(recs) };
+			return { target: id, range, wan: wan ?? null, step: step || 60, points: lat.series(recs, step), stats: lat.stats(recs) };
 		}
 	},
 

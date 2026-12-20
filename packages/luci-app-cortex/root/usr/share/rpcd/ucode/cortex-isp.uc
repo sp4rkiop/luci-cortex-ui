@@ -7,7 +7,11 @@
 //                                     the other WANs (not the uplink): each of
 //                                     the listed interfaces (the WAN rows)
 //                                     that is up with a default route of its
-//                                     own, looked up through its device (curl
+//                                     own. An interface managed by mwan3
+//                                     (enabled and up) is looked up through
+//                                     "mwan3 use <iface> curl", cached in
+//                                     /tmp/cortex/isp-mwan3-<iface>.json;
+//                                     the rest through its device (curl
 //                                     --interface; IPv6 when it has no IPv4),
 //                                     cached in /tmp/cortex/isp-<device>.json
 //                                     (the cache layout and its rules:
@@ -29,6 +33,7 @@ import { readfile, stat, unlink, writefile, mkdir, lsdir } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 import * as isp from 'cortex.isp';
+import * as mwan from 'cortex.mwan3';
 import { valid_netdev } from 'cortex.netdev';
 
 function enabled() {
@@ -81,6 +86,37 @@ function lookup(p, key, args) {
 	return { c: c && c.key == key ? c : null, pending };
 }
 
+/* the mwan3 WAN groups (by config name) that have an enabled, up member */
+function mwan_groups(u) {
+	let st = null;
+
+	if (u) {
+		try { st = u.call('mwan3', 'status'); }
+		catch (e) { st = null; }
+	}
+
+	if (!st)
+		return {};
+
+	const ifaces = [];
+	const c = cursor();
+
+	c.foreach('mwan3', 'interface', (s) => {
+		push(ifaces, { name: s['.name'], family: s.family == 'ipv6' ? 'ipv6' : 'ipv4', enabled: s.enabled != '0' });
+	});
+
+	const out = {};
+
+	for (let g in mwan.active_wans(ifaces, st)) {
+		out[g.name] = g;
+		/* a separate IPv6 interface of the group (wan6) resolves to it too */
+		for (let name in g.ifaces ?? [])
+			out[name] = g;
+	}
+
+	return out;
+}
+
 const methods = {
 	status: {
 		call: function() {
@@ -105,6 +141,7 @@ const methods = {
 
 			const u = connect();
 			let d = u?.call('network.interface', 'dump')?.interface ?? [];
+			const groups = mwan_groups(u);
 
 			u?.disconnect();
 
@@ -116,12 +153,34 @@ const methods = {
 
 			for (let i in d) {
 				const dev = i.l3_device ?? i.device;
+
+				if (!(i.interface in want) || !i.up || !dev || dev == uplink)
+					continue;
+
+				const g = groups[i.interface];
+
+				if (g) {
+					const m4 = mwan.member_of(g, 4);
+					const m = m4 || mwan.member_of(g, 6);
+
+					if (m && !seen[`mw:${m.iface}`]) {
+						seen[`mw:${m.iface}`] = true;
+
+						const res = lookup(isp.paths(`mwan3-${m.iface}`), `mwan3/${m.iface}`, ` '--mwan3' '${m.iface}' ${m4 ? 4 : 6}`);
+						const c = res.c, pending = res.pending;
+
+						out[i.interface] = { asn: c?.asn ?? null, name: c?.name ?? null, error: c?.error ?? null, pending };
+					}
+
+					continue;
+				}
+
 				const routes = i.route ?? [];
 				const v4 = filter(routes, (r) => r.target == '0.0.0.0' && +r.mask == 0)[0] && i['ipv4-address']?.[0]?.address;
 				const v6 = filter(routes, (r) => r.target == '::' && +r.mask == 0)[0] &&
 					filter(i['ipv6-address'] ?? [], (a) => !match(a.address, /^fe[89ab][0-9a-f]:/i))[0]?.address;
 
-				if (!(i.interface in want) || !i.up || !dev || dev == uplink || seen[dev] || !valid_netdev(dev) || (!v4 && !v6))
+				if (seen[dev] || !valid_netdev(dev) || (!v4 && !v6))
 					continue;
 				seen[dev] = true;
 
