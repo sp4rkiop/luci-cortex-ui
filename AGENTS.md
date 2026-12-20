@@ -753,7 +753,7 @@ users lose nothing. Easy to reverse.
     not republished.
 
 34. **WAN tabs, per-WAN uptime %, per-WAN speedtest (2026-12-20, commits
-    `fa03258`/`99b5e6d`, luci-app-cortex r55, cortex-speedtest r7).**
+    `fa03258`/`99b5e6d`/`fc035ca`, luci-app-cortex r56, cortex-speedtest r7).**
     - **Uptime % regression fixed:** r53's `cortex.latency history` gained a
       string `wan` argument, but the dashboard/SLA callers passed `wan: null`;
       ubus rejects `null` for a string arg (`Invalid argument`), so `uptime()`,
@@ -780,18 +780,29 @@ users lose nothing. Easy to reverse.
     - **Gotcha (verified):** under `mwan3 use <wan>` the sockets are bound to the
       WAN (device/source/fw mark) but `ip route get` still answers from the main
       table, so a WAN test's recorded `iface`/`gateway`/`src` name the default
-      route, not the WAN; `wan` is the authoritative tag. Left as is (comment
-      dropped to avoid a release bump for a non-behavioural note).
-    - Verified on the main router (r55/r7 installed, config md5s unchanged, ping
+      route, not the WAN. The result is therefore labelled in the UI with the WAN's
+      ISP instead (r56): the speedtest widget's `wanTag()` uses the dashboard's
+      `ispOf()` (uplink ISP from `cortex.isp status`, other WANs from the
+      `cortex.isp wans` map), so the button tooltip and the running-test line read
+      e.g. "… ↓ 47.4 ↑ 47.8 Mbps · Jio". `wan` stays the authoritative tag.
+    - **r56 UI fixes (verified):** the WANB throughput row rendered
+      "[object HTMLSpanElement]" because `rateText()`'s child array was wrapped in
+      another array before `E()`; `rateText()` now returns a flat array passed
+      straight to `E` (and `pollWanRates` fills it the same way). The non-uplink WAN
+      row drops the always-on "Online" chip and Primary/Active (the Multi-WAN card
+      has them); a warning chip shows only when the WAN is not connected. The
+      latency strip no longer prefixes the WAN name (the tabs say which WAN).
+    - Verified on the main router (r56/r7 installed, config md5s unchanged, ping
       OK, uptime continuous): dashboard tabs WAN/WANB; WAN tab shows the primary
-      ISP with `100.00%`, WANB tab shows the secondary ISP, `Online 100.00%`, its
-      own IPv4 and `-` IPv6 (no fallback), per-WAN rate and the WANB latency
-      strip; Monthly Data Usage sits under System Uptime and is identical on both
-      tabs; 1280/390 px no overflow; zero console/network errors. A speedtest on
-      WANB completed (~47 down / ~47 up Mbit/s, `wan: "wanb"` in status and
-      history). Host tests: common 52/0, latency 183/0, speedtest 95/1 (the one
-      failure is the pre-existing stale "kernel package ships KMOD" assertion,
-      unrelated). Release manifest not republished.
+      ISP with `100.00%`; WANB tab shows the secondary ISP, `100.00%` (no Online
+      chip), its own IPv4 and `-` IPv6 (no fallback), a real per-WAN rate (no DOM
+      garbage) and the latency strip without a WAN name; Monthly Data Usage sits
+      under System Uptime and is identical on both tabs; the speedtest tooltip is
+      labelled with the WAN's ISP; 1280/390 px no overflow; zero console/network
+      errors. A speedtest on WANB completed (~47 down / ~47 up Mbit/s,
+      `wan: "wanb"` in status and history). Host tests: common 52/0, latency 183/0,
+      speedtest 95/1 (the one failure is the pre-existing stale "kernel package
+      ships KMOD" assertion, unrelated). Release manifest not republished.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
