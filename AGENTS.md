@@ -682,6 +682,15 @@ users lose nothing. Easy to reverse.
       flex-end, so Mode / WAN / WANB / Policy routing all end at the same right
       edge (measured 350 px inside a 363 px card on the main router, r47
       installed, configs md5-identical, no overflow, zero console errors).
+    - **r48 picker UX (2026-12-20, commit `2602b7a`).** The Dashboard Cards
+      picker now matches the widgets drawer: no grips until **Reorder** is
+      pressed, then rows drag with the pointer (or arrow keys) and **Done**
+      leaves the mode; Restore Default resets. Cards that cannot render here
+      are left out of the list (Multi-WAN without mwan3, WiFi speeds without
+      radios, Traffic prioritization without Smart Queues). Verified on the
+      lab (list Internet/Router health/WiFi only; drag reorders; Done and
+      Restore Default work) and on the main router (list without Traffic
+      Prioritization; drag reorders; restored afterwards; zero console errors).
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
