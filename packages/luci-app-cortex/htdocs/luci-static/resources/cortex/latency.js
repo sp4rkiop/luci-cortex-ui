@@ -533,14 +533,13 @@ const Widget = baseclass.extend({
 	draw() {
 		const st = this.st;
 		const ts = this.targets().filter((t) => t.enabled);
-		const wan = this.activeWan();
-		const multi = this.allWans().length > 1;
 
 		this.drawWanSel();
 
-		/* the name says each target and its value (an aria-label would hide them) */
+		/* the name says each target and its value (an aria-label would hide them);
+		   the WAN is not named here — the dashboard's WAN tabs (or the WAN
+		   selector above) already say which WAN this strip measures */
 		dom.content(this.bar, [ data.icon('globe'), E('span', { 'class': 'u-cx-sr' }, [ _('Internet Latency') ]),
-			...multi && wan ? [ E('span', { 'class': 'u-dlat-wan' }, [ data.netLabel(wan) ]) ] : [],
 			...(ts.length ? ts.slice(0, 3).map((t) => E('span', { 'class': `u-dlat-t ${level(t)}`,
 			'data-tip': `${t.name} · ${LEVEL[level(t)]}` }, [ avatar(t), E('span', { 'class': 'u-cx-sr' }, [ `${t.name}:` ]), t.current != null ? ms(t.current) : '-' ])) : [ _('No latency targets') ]) ]);
 

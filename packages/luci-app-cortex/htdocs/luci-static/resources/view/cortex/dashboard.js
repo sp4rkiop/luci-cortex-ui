@@ -232,8 +232,10 @@ return view.extend({
 		]);
 
 		/* a speed test borrows the throughput row and its sparkline; on a
-		   multi-WAN router it runs on the selected WAN tab */
-		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; }, wan: () => this.wanSel });
+		   multi-WAN router it runs on the selected WAN tab and is labelled
+		   with that WAN's ISP */
+		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; },
+			wan: () => this.wanSel, ispOf: (wan) => this.ispNameOf(wan) });
 		this.speed.load();
 		this.chartBody = E('div', { 'class': 'u-chart-box' });
 		this.healthEl = E('div', { 'class': 'u-dhealth-box', 'hidden': '' });
@@ -703,6 +705,22 @@ return view.extend({
 		}), 3000);
 	},
 
+	/* the ISP name of a WAN (mwan3 group or interface): the uplink's from
+	   cortex.isp status, another WAN's from the looked-up wans map */
+	ispNameOf(wan) {
+		if (!wan)
+			return null;
+
+		const up = this.snap?.uplink?.iface?.interface;
+
+		if (wan == up || `${wan}_6` == up || `${wan}6` == up)
+			return this.isp?.enabled && this.isp.name ? this.isp.name : null;
+
+		const w = [ wan, `${wan}_6`, `${wan}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0];
+
+		return w?.name || null;
+	},
+
 	/*
 	 * Reachability from the latency probes over the stored history (at most
 	 * 24 h; it is kept in RAM, so it starts again at each boot): per 5-minute
@@ -988,7 +1006,7 @@ return view.extend({
 		const selIp6 = selW ? this.wanIp6(s, selW.name) : ip6;
 		const selIsp = selW ? ((isUp(selW.name) && isp) || [ selW.name, `${selW.name}_6`, `${selW.name}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0] || null) : isp;
 		const selUp = !selW || isUp(selW.name);
-		this.wanRateEl = selUp ? null : E('span', {}, [ this.rateText(sel) ]);
+		this.wanRateEl = selUp ? null : E('span', {}, this.rateText(sel));
 
 		/* the console column's cards, in the stored order (Dashboard Cards panel) */
 		const cards = {
@@ -1025,11 +1043,12 @@ return view.extend({
 						selIface && selIsp ? [ this.ispTag(selIsp) ] : [ cui.icon('globe'), selIface ? data.netLabel(selIface.interface) : _('Internet') ]),
 						selUp ? (selIface ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]))
 							: E('span', { 'class': 'u-mw-v' }, [
-								data.chip(selW.online ? _('Online')
-									: selW.status == 'connecting' || selW.status == 'disconnecting' ? _('Connecting') : _('Offline'),
-									selW.online ? 'ok' : selW.status == 'connecting' || selW.status == 'disconnecting' ? 'warn' : 'bad'),
-								mw.isPrimary(selW.name) ? data.chip(_('Primary'), 'info') : '',
-								mw.isActive(selW.name) ? data.chip(_('Active'), 'ok') : '',
+								/* no "Online" chip while it is up — the uptime % says it;
+								   a warning shows only when the WAN is not connected.
+								   Primary/Active live in the Multi-WAN card. */
+								selW.online ? '' : data.chip(
+									selW.status == 'connecting' || selW.status == 'disconnecting' ? _('Connecting') : _('Offline'),
+									selW.status == 'connecting' || selW.status == 'disconnecting' ? 'warn' : 'bad'),
 								this.wanPctEl
 							]) ],
 					[ _('IPv4 Address'), this.addr(selIp4, 4) ],
@@ -1244,7 +1263,7 @@ return view.extend({
 		const r = this.wanRate?.[n];
 
 		return r ? [ E('span', { 'class': 'u-down' }, [ `↓ ${data.fmtRate(r[0])}` ]), ' ',
-			E('span', { 'class': 'u-up' }, [ `↑ ${data.fmtRate(r[1])}` ]) ] : '-';
+			E('span', { 'class': 'u-up' }, [ `↑ ${data.fmtRate(r[1])}` ]) ] : [ '-' ];
 	},
 
 	/* the other WANs' ISP names: once per WAN set, asked again while a lookup runs */

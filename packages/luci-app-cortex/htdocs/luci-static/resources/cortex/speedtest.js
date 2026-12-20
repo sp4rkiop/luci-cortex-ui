@@ -69,7 +69,8 @@ function path(r) {
 }
 
 const Widget = baseclass.extend({
-	/* o: { onMode(testing), onLive(st), wan(): the mwan3 WAN name to test on, or null } */
+	/* o: { onMode(testing), onLive(st), wan(): the mwan3 WAN name to test on,
+	   ispOf(wan): the ISP name of a WAN, for labelling a result } */
 	__init__(o) {
 		this.o = o || {};
 		this.testing = false;
@@ -177,6 +178,16 @@ const Widget = baseclass.extend({
 		this.spoken = Date.now();
 	},
 
+	/* the WAN a test ran on, named by its ISP when known (the dashboard
+	   supplies ispOf), else by the interface label — so a result says which
+	   connection it measured */
+	wanTag(w) {
+		if (!w)
+			return null;
+
+		return this.o.ispOf?.(w) || data.netLabel(w);
+	},
+
 	/* the throughput row's value while testing: ↓ / ↑ */
 	draw() {
 		const st = this.st || {};
@@ -199,8 +210,7 @@ const Widget = baseclass.extend({
 
 		if (this.testing) {
 			const prov = st.server ? (st.server.sponsor && st.server.name ? _('%s to %s').format(st.server.sponsor, st.server.name) : server(st.server)) : null;
-			const wan = st.wan || this.o.wan?.() || null;
-			const where = wan ? data.netLabel(wan) : null;
+			const where = this.wanTag(st.wan || this.o.wan?.() || null);
 
 			this.o.onLive?.(st);
 			dom.content(this.info, st.state == 'failed' ? [ E('span', { 'class': 'u-bad' }, [ _('Speed Test Failed') ]), st.error ? ` · ${st.error}` : '' ] :
@@ -213,9 +223,10 @@ const Widget = baseclass.extend({
 		this.button.classList.toggle('run', run);
 
 		const l = this.last;
+		const where = this.wanTag(l?.wan);
 
 		const what = !l ? _('No speed test yet') : l.error ? _('Last test %s failed').format(ago(l.time)) :
-			`${_('Last tested %s').format(ago(l.time))} (${when(l.time)}) · ↓ ${short(l.down)} ↑ ${short(l.up)} Mbps`;
+			`${_('Last tested %s').format(ago(l.time))} (${when(l.time)}) · ↓ ${short(l.down)} ↑ ${short(l.up)} Mbps${where ? ` · ${where}` : ''}`;
 
 		dom.content(this.lastLine, what);
 		this.button.toggleAttribute('data-tip', !this.testing);
