@@ -1,6 +1,7 @@
 'use strict';
 'require view';
 'require uci';
+'require ui';
 'require cortex.data as data';
 'require cortex.set as set';
 'require cortex.vlanui as vlanui';
@@ -14,10 +15,27 @@
  * Licensed to the public under the Apache License 2.0.
  */
 
+/* Is the VPN page registered? Its menu node depends on luci-proto-wireguard,
+   so this matches what the dispatcher shows; the luci.wireguard rpc object
+   can outlive the package in rpcd until it is reloaded. */
+function wireguard() {
+	const node = (n, k) => ui.menu.getChildren(n).filter((c) => c.name == k)[0];
+
+	return ui.menu.load().then((tree) => {
+		let n = tree;
+
+		for (const k of [ 'admin', 'settings', 'vpn' ])
+			if (!(n = node(n, k)))
+				return false;
+
+		return true;
+	}).catch(() => false);
+}
+
 return view.extend({
 	load() {
 		return Promise.all([ set.useStyles(), uci.load([ 'network', 'dhcp', 'firewall', 'system' ]).then(() => set.loadOpt([ 'wireless' ])), set.ifaces(), set.leases(),
-			L.resolveDefault(data.wireless(), null), wg.available() ]);
+			L.resolveDefault(data.wireless(), null), wireguard() ]);
 	},
 
 	render([ , , ifaces, leases, wireless, wgOk ]) {
