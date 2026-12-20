@@ -120,11 +120,14 @@ function sparkline(hist, lo) {
 	let dot = null;
 
 	if (a.length > 1) {
-		let m = 0.001, mn = lo == null ? 0 : lo;
+		let hi = -Infinity, low = Infinity;
 
-		a.forEach((x) => { if (x > m) m = x; if (lo != null && x < mn) mn = x; });
+		a.forEach((x) => { if (x > hi) hi = x; if (x < low) low = x; });
+		if (lo != null && lo < low) low = lo;
+		/* a flat series would hug an edge: draw it in the middle */
+		if (hi == low) { hi += 1; low -= 1; }
 
-		const span = m - mn || 1, y = (x) => 26 - (x - mn) / span * 22;
+		const span = hi - low, y = (x) => 26 - (x - low) / span * 22;
 		const pts = a.map((x, i) => `${(i / (a.length - 1) * 100).toFixed(2)},${y(x).toFixed(1)}`).join(' ');
 
 		svg.appendChild(data.svgEl('polygon', { 'points': `0,28 ${pts} 100,28` }));
