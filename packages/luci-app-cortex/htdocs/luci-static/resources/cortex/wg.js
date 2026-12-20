@@ -103,6 +103,8 @@ return baseclass.extend({
 
 	pub: (priv) => set.quiet(callPub(priv), {}).then((k) => KEY.test(k?.pub || '') ? k.pub : ''),
 	instances: () => set.quiet(callInst(), {}),
+	/* luci-proto-wireguard installed? its rpc object exists only then */
+	available: () => callInst().then(() => true, () => false),
 
 	/* WireGuard interfaces: servers listen on a port, tunnels dial out */
 	isServer: (s) => s?.proto == PROTO && !!s.listen_port,

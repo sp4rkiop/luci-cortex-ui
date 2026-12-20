@@ -17,10 +17,10 @@
 return view.extend({
 	load() {
 		return Promise.all([ set.useStyles(), uci.load([ 'network', 'dhcp', 'firewall', 'system' ]).then(() => set.loadOpt([ 'wireless' ])), set.ifaces(), set.leases(),
-			L.resolveDefault(data.wireless(), null) ]);
+			L.resolveDefault(data.wireless(), null), wg.available() ]);
 	},
 
-	render([ , , ifaces, leases, wireless ]) {
+	render([ , , ifaces, leases, wireless, wgOk ]) {
 		const live = {};
 		const host = uci.get('system', '@system[0]', 'hostname') || _('This router');
 		const S = (p) => L.url('admin/settings', p);
@@ -81,8 +81,9 @@ return view.extend({
 			], set.lans(), () => location.href = S('networks'), _('No local networks.')),
 			[ [ _('Create New'), `${S('networks')}#new` ], [ _('IP Table'), L.url('admin/clients') ], [ _('Manage'), S('networks') ] ], 'ov-net'),
 
-			/* B01: the VPN table keeps its header when there is no server, as 10.6 */
-			set.box(_('VPN Server'), 'lock', [ set.table([
+			/* B01: the VPN table keeps its header when there is no server, as 10.6;
+			   shown only while luci-proto-wireguard is installed */
+			...(wgOk ? [ set.box(_('VPN Server'), 'lock', [ set.table([
 				[ _('Name'), (s) => set.status(live[s['.name']]?.up, s['.name']) ],
 				[ _('VPN Type'), () => 'WireGuard' ],
 				[ _('Subnet'), (s) => L.toArray(s.addresses).filter((a) => a.indexOf(':') < 0).join(', ') ],
@@ -92,7 +93,7 @@ return view.extend({
 				[ _('Interface'), (s) => s['.name'] ],
 				[ _('Active Clients'), (s) => String(wg.peers(s['.name']).filter((p) => p.disabled != '1').length) ]
 			], servers, () => location.href = L.url('admin/network/network')), servers.length ? '' : E('div', { 'class': 'u-sempty' }, [ _('No VPN servers.') ]) ],
-			[ [ _('Create New'), () => cui.drawer(_('Create New VPN Server'), (close) => this.vpnForm(close)) ], [ _('Manage'), L.url('admin/status/wireguard') ] ], 'ov-vpn')
+			[ [ _('Create New'), () => cui.drawer(_('Create New VPN Server'), (close) => this.vpnForm(close)) ], [ _('Manage'), L.url('admin/status/wireguard') ] ], 'ov-vpn') ] : [])
 		]);
 	},
 
