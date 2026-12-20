@@ -202,9 +202,15 @@ function wan_egress(wan) {
 	if (type(s) != 'object')
 		return null;
 
-	const gw = (s.route || []).filter((r) => r.target == '0.0.0.0' && +r.mask == 0)[0]?.nexthop;
+	let gw = null;
 
-	return { iface: s.l3_device || s.device || null, gateway: gw ?? null, src: (s['ipv4-address'] || [])[0]?.address ?? null };
+	for (let r in (s.route ?? []))
+		if (r && r.target == '0.0.0.0' && +r.mask == 0) {
+			gw = r.nexthop ?? null;
+			break;
+		}
+
+	return { iface: s.l3_device || s.device || null, gateway: gw, src: (s['ipv4-address'] ?? [])[0]?.address ?? null };
 }
 
 function fetch_servers() {

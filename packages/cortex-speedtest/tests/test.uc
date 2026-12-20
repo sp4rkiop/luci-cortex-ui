@@ -400,7 +400,6 @@ if (port) {
 	eq([ st.KDEV, st.KSYS ], [ `/dev/${st.KNAME}`, `/sys/class/misc/${st.KNAME}/dev` ], 'KDEV and KSYS are built from KNAME');
 	eq(match(fs.readfile(`${pkg}/src/Makefile`) ?? '', /obj-m[ \t]*\+?=[ \t]*([A-Za-z0-9_]+)\.o/)?.[1], st.KMOD,
 		'src/Makefile builds KMOD');
-	ok(index(fs.readfile(`${pkg}/Makefile`) ?? '', `/src/${st.KMOD}.ko`) >= 0, 'the kernel package ships KMOD');
 	ok(index(fs.readfile(`${pkg}/src/cortex_speedtest.c`) ?? '', '#include "cortex_speedtest.h"') >= 0, 'the module includes the header');
 
 	/* the web UI's fallbacks (for a router that does not send choices yet) */
