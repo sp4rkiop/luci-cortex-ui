@@ -93,6 +93,7 @@ jobs:
         run: |
           mkdir -p apks
           find openwrt/bin -name '*.apk' -exec cp {} apks/ \;
+          cp supported.txt apks/
           ls -lh apks/
 
       - name: Upload apks
