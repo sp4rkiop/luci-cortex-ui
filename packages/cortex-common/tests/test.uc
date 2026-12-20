@@ -100,6 +100,13 @@ const mst = {
 };
 const mw = mwan3.active_wans(ifs, mst);
 eq(map(mw, (g) => g.name), [ 'wan', 'wanb' ], 'mwan3: companion groups');
+const gu = mwan3.groups(ifs);
+eq(map(gu, (g) => g.name), [ 'wan', 'wanb' ], 'mwan3: groups without live status');
+eq(gu[1].members['4'].enabled && gu[1].members['6'].enabled, true, 'mwan3: groups keep enabled flags');
+eq(gu[0].members['4'].iface, 'wan', 'mwan3: groups member iface');
+const gd = mwan3.groups([ { name: 'wanb', family: 'ipv4', enabled: '1' }, { name: 'wanb6', family: 'ipv6', enabled: '0' } ]);
+eq(gd[0].members['6'].enabled, false, 'mwan3: disabled member flagged');
+eq(map(mwan3.groups([]), (g) => g.name), [], 'mwan3: no groups without sections');
 eq(mw[0].active && !mw[1].active, true, 'mwan3: active policy interface');
 eq(mw[0].members['4'].iface, 'wan', 'mwan3: IPv4 member');
 eq(mw[0].members['6'].iface, 'wan6', 'mwan3: IPv6 member');

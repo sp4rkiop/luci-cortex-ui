@@ -29,7 +29,7 @@
 // Licensed to the public under the Apache License 2.0.
 'use strict';
 
-import { readfile, stat, unlink, writefile, mkdir, lsdir } from 'fs';
+import { readfile, stat, unlink, writefile, mkdir, lsdir, access } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 import * as isp from 'cortex.isp';
@@ -79,23 +79,20 @@ function lookup(p, key, args) {
 		mkdir(isp.DIR);
 		writefile(p.attempt, key);
 		writefile(p.run, '');
-		system(`/usr/libexec/cortex-isp '${replace(key, /[^A-Za-z0-9._\/:-]/g, '')}'${args ?? ''} >/dev/null 2>&1 &`);
+		system(`(/usr/libexec/cortex-isp '${replace(key, /[^A-Za-z0-9._\/:-]/g, '')}'${args ?? ''}) >/dev/null 2>&1 </dev/null &`);
 		pending = true;
 	}
 
 	return { c: c && c.key == key ? c : null, pending };
 }
 
-/* the mwan3 WAN groups (by config name) that have an enabled, up member */
-function mwan_groups(u) {
-	let st = null;
-
-	if (u) {
-		try { st = u.call('mwan3', 'status'); }
-		catch (e) { st = null; }
-	}
-
-	if (!st)
+/*
+ * The mwan3 WAN groups (by config name) with an enabled member. Their live
+ * state is not asked over ubus: mwan3 is hosted by this same rpcd, which is
+ * busy running this method. The caller checks the interface is up.
+ */
+function mwan_groups() {
+	if (!access(mwan.BIN, 'x') || !access(mwan.WRAPPER, 'r'))
 		return {};
 
 	const ifaces = [];
@@ -107,11 +104,15 @@ function mwan_groups(u) {
 
 	const out = {};
 
-	for (let g in mwan.active_wans(ifaces, st)) {
+	for (let g in mwan.groups(ifaces)) {
+		if (!g.members['4']?.enabled && !g.members['6']?.enabled)
+			continue;
+
 		out[g.name] = g;
-		/* a separate IPv6 interface of the group (wan6) resolves to it too */
+		/* a separate IPv6 interface of the group (wan6, wan_6) resolves to it too */
 		for (let name in g.ifaces ?? [])
 			out[name] = g;
+		out[`${g.name}_6`] = g;
 	}
 
 	return out;
@@ -141,7 +142,7 @@ const methods = {
 
 			const u = connect();
 			let d = u?.call('network.interface', 'dump')?.interface ?? [];
-			const groups = mwan_groups(u);
+			const groups = mwan_groups();
 
 			u?.disconnect();
 
