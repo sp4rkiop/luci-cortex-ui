@@ -428,12 +428,12 @@ export function hist_append(path, rec) {
 };
 
 /*
- * Points for a chart: records -> [[t, avg, min, max, loss%]...], merged into
- * buckets of `step` seconds (0: one point per record), oldest first.
+ * Points for a chart: records -> [[t, avg, min, max, loss%, sent, lost]...],
+ * merged into buckets of `step` seconds (0: one point per record), oldest first.
  */
 export function series(recs, step) {
 	if (!step) {
-		return map(recs, (r) => [ r.t, r.avg, r.min, r.max, r.sent ? round1(r.lost * 100.0 / r.sent) : null ]);
+		return map(recs, (r) => [ r.t, r.avg, r.min, r.max, r.sent ? round1(r.lost * 100.0 / r.sent) : null, r.sent ?? 0, r.lost ?? 0 ]);
 	}
 
 	const out = [];
@@ -443,8 +443,14 @@ export function series(recs, step) {
 		if (!length(group)) return;
 
 		const s = stats(group);
+		let sent = 0, lost = 0;
 
-		push(out, [ cur, s.avg, s.min, s.max, s.loss ]);
+		for (let r in group) {
+			sent += r.sent ?? 0;
+			lost += r.lost ?? 0;
+		}
+
+		push(out, [ cur, s.avg, s.min, s.max, s.loss, sent, lost ]);
 		group = [];
 	}
 

@@ -121,8 +121,8 @@ ok(lat.hist_append(hf, recs[3]), 'hist_append');
 eq(length(lat.hist_read(hf, 'a.example.com')), 2, 'hist_read');
 eq(length(lat.hist_read(hf, 'a.example.com', 100)), 1, 'hist_read since');
 eq(lat.hist_read(hf, 'b.example.com'), [], 'hist_read: other host -> nothing');
-eq(lat.series(recs, 0)[1], [ 60, 20, 20, 20, 66.7 ], 'series per cycle');
-eq(lat.series(recs, 120), [ [ 0, 13.3, 10, 20, 33.3 ], [ 120, 14, 14, 14, 50 ] ], 'series in buckets');
+eq(lat.series(recs, 0)[1], [ 60, 20, 20, 20, 66.7, 3, 2 ], 'series per cycle');
+eq(lat.series(recs, 120), [ [ 0, 13.3, 10, 20, 33.3, 6, 2 ], [ 120, 14, 14, 14, 50, 6, 3 ] ], 'series in buckets');
 
 /* ---- ICMP packets ---- */
 

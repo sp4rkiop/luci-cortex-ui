@@ -644,30 +644,37 @@ return view.extend({
 	},
 
 	/*
-	 * Reachability of the uplink from the latency probes, over the history
-	 * there is (at most 24 h; it is kept in RAM, so it starts again at each
-	 * boot): for each 5-minute point the best target's loss, averaged.
-	 * -> { pct, span (seconds covered) } or null; also fills the console row
+	 * Reachability from the latency probes over the stored history (at most
+	 * 24 h; it is kept in RAM, so it starts again at each boot): per 5-minute
+	 * bucket the best target's probes answered / sent.
+	 * -> { pct } or null; also fills the console row
 	 */
 	uptime() {
 		return this.latHist('24h').then((lists) => {
 			const best = {};
 
-			lists.forEach((r) => (r?.points || []).forEach((p) => { best[p[0]] = Math.min(best[p[0]] ?? 100, +p[4] || 0); }));
+			lists.forEach((r) => (r?.points || []).forEach((p) => {
+				const sent = +p[5] || 0, lost = +p[6] || 0;
 
-			const ts = Object.keys(best).map(Number);
+				if (!sent || lost > sent)
+					return;
+
+				const cur = best[p[0]];
+
+				if (!cur || lost * cur.sent < cur.lost * sent)
+					best[p[0]] = { sent, lost };
+			}));
+
 			const v = Object.values(best);
-			const pct = v.length ? 100 - v.reduce((a, b) => a + b, 0) / v.length : null;
-			const span = ts.length ? Math.max(...ts) - Math.min(...ts) + 300 : 0;
-			const full = span >= 86400 - 600;
-			const range = full ? _('24 h') : '%t'.format(span).replace(/ ?\d+s$/, '') || _('5 min');
+			const sent = v.reduce((a, b) => a + b.sent, 0);
+			const lost = v.reduce((a, b) => a + b.lost, 0);
+			const pct = sent ? 100 * (1 - lost / sent) : null;
 
 			this.ispEl.className = pct == null ? '' : pct >= HEALTHY_PCT ? 'u-dok' : 'u-dwarn';
-			this.ispEl.dataset.tip = pct == null ? '' : full ? _('Share of latency probes answered in the last 24 hours') :
-				_('Share of latency probes answered in the last %s (the history starts again after each reboot)').format(range);
-			dom.content(this.ispEl, pct == null ? '' : full ? `${pct.toFixed(2)}%` : [ `${pct.toFixed(2)}%`, E('span', { 'class': 'u-muted' }, [ ` · ${range}` ]) ]);
+			this.ispEl.dataset.tip = pct == null ? '' : _('Share of latency probes answered over the last 24 hours or since the last reboot');
+			dom.content(this.ispEl, pct == null ? '' : `${pct.toFixed(2)}%`);
 
-			return pct == null ? null : { pct, span, full, range };
+			return pct == null ? null : { pct };
 		});
 	},
 
@@ -1215,13 +1222,14 @@ return view.extend({
 		this.ipanel ??= new cui.Panel({});
 		this.ipanel.open(title, [ { id: 'isp', icon: 'binoculars', label: _('Overview'), render: () => body } ], 'isp');
 
-		Promise.all([ this.latHist('24h'), this.uptime() ]).then(([ hist, up ]) => {
-			const win = up || { full: false, range: null };
+		this.latHist('24h').then((hist) => {
 			const targets = (this.latSt?.targets || []).filter((t) => t.enabled);
-			/* per target: share of 24 h probes answered (100 - mean loss of its points) */
+			/* per target: share of probes answered in the stored history */
 			const avail = targets.map((t, i) => {
-				const pts = (hist[i]?.points || []).filter((p) => p[4] != null);
-				return pts.length ? 100 - pts.reduce((a, p) => a + +p[4], 0) / pts.length : null;
+				let sent = 0, lost = 0;
+
+				(hist[i]?.points || []).forEach((p) => { sent += +p[5] || 0; lost += +p[6] || 0; });
+				return sent ? 100 * (1 - lost / sent) : null;
 			});
 			const cur = targets.map((t) => t.current).filter((v) => v != null);
 			const loss = targets.map((t) => t.loss).filter((v) => v != null);
@@ -1248,7 +1256,7 @@ return view.extend({
 					[ _('Throughput'), this.live ? E('span', {}, [ E('span', { 'class': 'u-down' }, [ '↓ ', data.fmtRate(this.live[0]) ]), '  ', E('span', { 'class': 'u-up' }, [ '↑ ', data.fmtRate(this.live[1]) ]) ]) : '-' ],
 					[ _('Latency'), ms(lat) ],
 					[ _('Packet Loss'), lossNow == null ? '-' : `${+lossNow.toFixed(1)}%` ],
-					[ win.full ? _('Internet Uptime (24h)') : _('Internet Uptime (%s)').format(win.range || '-'), uptime24 == null ? '-' : `${+uptime24.toFixed(2)}%` ],
+					[ _('Internet Uptime'), uptime24 == null ? '-' : `${+uptime24.toFixed(2)}%` ],
 					[ _('Connected For'), ui.uptime ? data.fmtDuration(ui.uptime) : '-' ]
 				]), { extra: level ? E('span', { 'class': level == 'good' ? 'u-dok' : 'u-dwarn' }, [ latency.fmt.label(level) ]) : null }),
 				sta ? cui.section(_('Physical & Link Details'), cui.kv([
@@ -1262,7 +1270,7 @@ return view.extend({
 				targets.length ? cui.section(_('SLA Monitor'), targets.map((t, i) => E('div', { 'class': 'u-sla' }, cui.kv([
 					[ _('Verification Server %d').format(i + 1), E('span', {}, [ E('i', { 'class': `u-sla-dot${t.current == null ? ' off' : ''}` }), ' ', `${t.method == 'tcp' || t.probe == 'tcp' ? 'TCP' : 'Ping'} (${t.host})` ]) ],
 					[ _('Latency'), ms(t.current) ],
-					[ win.full ? _('Availability') : _('Availability (%s)').format(win.range || '-'), avail[i] == null ? '-' : `${+avail[i].toFixed(2)}%` ]
+					[ _('Availability'), avail[i] == null ? '-' : `${+avail[i].toFixed(2)}%` ]
 				]))), { extra: up24.length ? (passing ? ok(_('Passing')) : warn(_('Degraded'))) : null }) : '',
 				q ? cui.section(_('Capacity'), cui.kv([
 					[ _('ISP Download Capacity'), data.fmtKbit(q.download) ],

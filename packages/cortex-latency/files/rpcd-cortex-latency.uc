@@ -6,7 +6,7 @@
 //                                     address, probe (icmp|tcp), error, current,
 //                                     avg, min, max, jitter, loss, spark: [[t, ms, loss%]],
 //                                     icon: { state: ok|pending|failed|none, mtime, type } }] }
-//   history { target, range: 1h|24h } -> { target, range, step, points: [[t, avg, min, max, loss%]], stats }
+//   history { target, range: 1h|24h } -> { target, range, step, points: [[t, avg, min, max, loss%, sent, lost]], stats }
 //   icons   { targets? }       -> { icons: { id: { uri, type, mtime, url } } }
 //   set_targets { targets: [{ id?, name, host, enabled?, method? }], interval? }
 //                              -> { ok, targets } | { ok: false, error, index, field }
