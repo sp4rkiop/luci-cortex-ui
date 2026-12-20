@@ -67,7 +67,7 @@ const SEP_AFTER = { overview: 1, traffic: 1 };
    Management. A page not listed here joins the second section in its menu
    order; a page with pages of its own is a collapsible parent. */
 const NATIVE_SECTION = { overview: 0, policy: 2, management: 3 };
-const NATIVE_ICON = { overview: 'binoculars', wifi: 'wifi', networks: 'network', internet: 'globe',
+const NATIVE_ICON = { overview: 'binoculars', wifi: 'wifi', networks: 'network', internet: 'globe', vpn: 'lock',
 	policy: 'list', zones: 'grid-2x2', objects: 'box', table: 'list-checks', routing: 'route',
 	management: 'server-cog' };
 const MODEL = 'cortex.model';

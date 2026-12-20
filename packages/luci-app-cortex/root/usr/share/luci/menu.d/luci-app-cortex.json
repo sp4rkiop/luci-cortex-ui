@@ -145,6 +145,17 @@
 			"acl": [ "luci-app-cortex" ]
 		}
 	},
+	"admin/settings/vpn": {
+		"title": "VPN",
+		"order": 5,
+		"action": {
+			"type": "view",
+			"path": "cortex/set/vpn"
+		},
+		"depends": {
+			"acl": [ "luci-app-cortex" ]
+		}
+	},
 	"admin/settings/security": {
 		"action": {
 			"type": "alias",
