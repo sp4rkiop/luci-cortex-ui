@@ -1,10 +1,12 @@
 #!/usr/bin/ucode -S
 // cortex-speedtest: run and schedule internet speed tests.
 //
-//   cortex-speedtest start [--trigger manual|schedule] [--server ID]
+//   cortex-speedtest start [--trigger manual|schedule] [--server ID] [--wan IFACE]
 //       start a test in the background (nice 10); prints {ok, job} or
-//       {ok: false, error: "running", job}
-//   cortex-speedtest run --job ID [--trigger T] [--server ID] [--host H:P]
+//       {ok: false, error: "running", job}. --wan runs the test through
+//       that mwan3 interface ("mwan3 use"), so a multi-WAN router can test
+//       a WAN that is not the default route.
+//   cortex-speedtest run --job ID [--trigger T] [--server ID] [--wan IFACE] [--host H:P]
 //       [--streams N] [--duration S] [--engine auto|kernel|userspace]
 //       [--state DIR] [--history FILE] [--kdev PATH (tests; no modprobe)]
 //       the test itself (what "start" spawns)
@@ -31,6 +33,8 @@ import * as st from 'cortex.speedtest';
 const CONF = 'cortex-speedtest';
 const SERVERS_URL = 'https://www.speedtest.net/api/js/servers?engine=js&limit=10&https_functional=true';
 const UA = 'cortex-speedtest/1.0';
+/* a safe mwan3 interface name (also a shell argument) */
+const WAN = /^[A-Za-z0-9_]{1,15}$/;
 
 let RUN = st.RUN_DIR;
 let KDEV = null;	/* --kdev: the module's device elsewhere, for tests */
@@ -135,17 +139,27 @@ function cmd_start(o) {
 	const rnd = fs.readfile('/dev/urandom', 3);
 	const job = sprintf('%d-%s', time(), rnd ? hexenc(rnd) : '0');
 	const trigger = o.trigger == 'schedule' ? 'schedule' : 'manual';
+	const wan = o.wan != null && o.wan != '' ? '' + o.wan : null;
+
+	if (wan != null && !match(wan, WAN))
+		return { ok: false, error: 'wan must be an mwan3 interface name' };
 
 	fs.unlink(`${RUN}/cancel`);
 	fs.unlink(`${RUN}/pid`);
-	write_status({ job: job, state: 'running', phase: 'start', progress: 0, trigger: trigger, started: time() });
+	write_status({ job: job, state: 'running', phase: 'start', progress: 0, trigger: trigger, wan: wan, started: time() });
 
 	let args = `run --job ${shq(job)} --trigger ${trigger}`;
 
 	if (o.server && match(o.server, /^[0-9]+$/))
 		args += ` --server ${o.server}`;
 
-	system(`nice -n 10 setsid /usr/sbin/cortex-speedtest ${args} </dev/null >/dev/null 2>&1 &`);
+	if (wan)
+		args += ` --wan ${shq(wan)}`;
+
+	/* a WAN test runs under mwan3's wrapper, which binds the sockets to it */
+	const wrap = wan ? `/usr/sbin/mwan3 use ${shq(wan)} ` : '';
+
+	system(`nice -n 10 setsid ${wrap}/usr/sbin/cortex-speedtest ${args} </dev/null >/dev/null 2>&1 &`);
 
 	return { ok: true, job: job };
 }
@@ -162,6 +176,41 @@ function route(addr) {
 		gateway: match(l, /via ([^ \n]+)/)?.[1],
 		src: match(l, /src ([^ \n]+)/)?.[1]
 	};
+}
+
+/*
+ * The egress of an mwan3 WAN: its device, source address and default gateway
+ * from netifd. "ip route get" answers from the main table (the default route),
+ * so under "mwan3 use <wan>" it names the wrong WAN; netifd's interface status
+ * has the WAN's own l3_device, IPv4 address and route nexthop. ubus is a unix
+ * socket, so the mwan3 wrapper does not bind it. Returns null when the
+ * interface is unknown; the caller falls back to route().
+ */
+function wan_egress(wan) {
+	if (!match(wan, WAN))
+		return null;
+
+	const p = fs.popen(`ubus call network.interface.${shq(wan)} status 2>/dev/null`, 'r');
+	const body = p ? p.read('all') : '';
+
+	p?.close();
+
+	let s = null;
+
+	try { s = json(body ?? ''); } catch (e) { s = null; }
+
+	if (type(s) != 'object')
+		return null;
+
+	let gw = null;
+
+	for (let r in (s.route ?? []))
+		if (r && r.target == '0.0.0.0' && +r.mask == 0) {
+			gw = r.nexthop ?? null;
+			break;
+		}
+
+	return { iface: s.l3_device || s.device || null, gateway: gw, src: (s['ipv4-address'] ?? [])[0]?.address ?? null };
 }
 
 function fetch_servers() {
@@ -184,7 +233,7 @@ function cmd_run(o) {
 	const S = {
 		job: o.job, state: 'running', phase: 'select', progress: 0, trigger: o.trigger ?? 'manual',
 		started: time(), mbps: null, down: null, up: null, latency: null, jitter: null,
-		server: null, iface: null, gateway: null, src: null, live: { down: [], up: [] }, error: null,
+		server: null, iface: null, gateway: null, src: null, wan: o.wan ?? null, live: { down: [], up: [] }, error: null,
 		engine: null, engines: {}, nic: null
 	};
 	let sock = null;
@@ -206,7 +255,7 @@ function cmd_run(o) {
 			st.history_append(HISTORY, {
 				id: S.job, time: S.started, trigger: S.trigger,
 				down: S.down, up: S.up, latency: S.latency, jitter: S.jitter,
-				server: S.server, iface: S.iface, gateway: S.gateway, src: S.src,
+				server: S.server, iface: S.iface, gateway: S.gateway, src: S.src, wan: S.wan,
 				streams: S.streams, bytes: S.bytes, engine: S.engine, engines: S.engines, nic: S.nic, error: err
 			}, st.HISTORY_MAX);
 		}
@@ -260,7 +309,8 @@ function cmd_run(o) {
 	S.server = { id: best.s.id, name: best.s.name, sponsor: best.s.sponsor, country: best.s.country, cc: best.s.cc, distance: best.s.distance };
 
 	const peer = sock.peername();
-	const r = peer?.address ? route(peer.address) : {};
+	/* a WAN test records that WAN's own egress (netifd), not the main table's */
+	const r = (o.wan && wan_egress(o.wan)) || (peer?.address ? route(peer.address) : {});
 
 	S.iface = r.iface;
 	S.gateway = r.gateway;

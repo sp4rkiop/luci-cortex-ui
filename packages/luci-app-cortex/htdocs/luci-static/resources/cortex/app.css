@@ -648,6 +648,8 @@ a.u-port:hover { color: #fff; filter: brightness(1.1); }
 .u-lat { --u-lat: var(--u-t3); }
 .u-lat-h { gap: 8px; }
 .u-lat-tools { display: flex; align-items: center; gap: 4px; }
+.u-lat-wan { max-width: 120px; height: 28px; padding: 0 6px; font-size: 12px; }
+.u-lat-wan[hidden] { display: none; }
 .u-lat-edit { width: 28px; height: 28px; }
 .u-lat-edit .cx-icon, .u-lat-more .cx-icon, .u-lat-ebtn .cx-icon { width: 16px; height: 16px; stroke-width: 1.5; }
 .u-lat-list { display: flex; flex-direction: column; }

@@ -183,12 +183,13 @@ return view.extend({
 			if (!this.ispP) {
 				const names = this.wans().map((x) => x['.name']).flatMap((x) => [ x, `${x}_6`, `${x}6` ]);
 				const ask = () => L.resolveDefault(callIspWans(names), null).then((w) => {
-					if (w) this.ispW = w.wans || {};
+					/* expect unwraps the reply to the wans map itself */
+					if (w) this.ispW = w;
 					this.ispFills.forEach((f) => f());
 					return w;
 				});
 
-				this.ispP = ask().then((w) => Object.values(w?.wans || {}).some((x) => x.pending) ? new Promise((ok) => setTimeout(ok, 12000)).then(ask) : null);
+				this.ispP = ask().then((w) => Object.values(w || {}).some((x) => x.pending) ? new Promise((ok) => setTimeout(ok, 12000)).then(ask) : null);
 			}
 		}
 
@@ -210,13 +211,23 @@ return view.extend({
 		history.replaceState(null, '', location.pathname);
 		const wans = this.wans();
 		const gw = this.snap?.uplink;
-		/* the uplink: the Internet Latency targets; another WAN: the
-		 * failover probe's round trip through it (WAN Mode) */
+		/* the uplink: the Internet Latency targets; another WAN: its own
+		 * per-WAN probes when mwan3 is present, else the failover probe's
+		 * round trip through it (WAN Mode) */
 		const lat = (s) => {
 			const n = s['.name'];
 
 			if (!this.live[n]?.up)
 				return null;
+
+			const lw = (this.lat?.wans || []).find((w) => w.name == n && !w.error);
+
+			if (lw) {
+				const t = Object.values(lw.targets || {}).filter((x) => x.enabled !== false && x.current != null)[0];
+
+				return t ? `${Math.round(t.current)} ms` : null;
+			}
+
 			if (this.isUplink(n)) {
 				const t = this.lat?.targets?.filter((x) => x.enabled !== false && x.current != null)[0];
 

@@ -130,23 +130,33 @@ manifest_assets() {
 	sed -n 's/^asset=//p' "$MANIFEST" 2>/dev/null
 }
 
-# Echo the API URL for asset $2 from the release JSON file $1.
-asset_api_url() { # asset_api_url <release.json> <name>
-	tr -d ' \t\r\n' < "$1" | awk -v name="$2" '
+# Echo "<asset name> <API URL>" for package $3 in the release JSON file $1:
+# the exact name $2 when the release has it, else the first <pkg>-<version>.apk
+# (a fallback release can hold older versions than the manifest names).
+asset_api() { # asset_api <release.json> <exact name> <package>
+	tr -d ' \t\r\n' < "$1" | awk -v name="$2" -v pkg="$3" '
 	{ s = s $0 }
 	END {
-		p = index(s, "\"name\":\"" name "\"")
-		if (!p) exit
-		rest = substr(s, 1, p - 1)
-		url = ""
-		while ((q = index(rest, "\"url\":\"")) > 0) {
-			rest = substr(rest, q + 7)
-			e = index(rest, "\"")
-			if (!e) break
-			url = substr(rest, 1, e - 1)
-			rest = substr(rest, e)
+		n = split(s, c, "\"name\":\"")
+		for (i = 2; i <= n; i++) {
+			q = index(c[i], "\"")
+			f = substr(c[i], 1, q - 1)
+			if (f != name && f !~ ("^" pkg "-[0-9].*\\.apk$")) continue
+			/* the asset url sits before its name: take the last one there */
+			prev = c[i - 1]
+			url = ""
+			while ((p = index(prev, "\"url\":\"")) > 0) {
+				prev = substr(prev, p + 7)
+				e = index(prev, "\"")
+				if (!e) break
+				url = substr(prev, 1, e - 1)
+				prev = substr(prev, e)
+			}
+			if (url !~ /\/releases\/assets\/[0-9]+$/) continue
+			if (f == name) { print f " " url; exit }
+			if (!first) first = f " " url
 		}
-		if (url ~ /\/releases\/assets\/[0-9]+$/) print url
+		if (first) print first
 	}'
 }
 
@@ -180,16 +190,31 @@ prepare_apks() {
 	api_ok=0
 	if fetch "$API/releases/tags/$tag" "$api_json" 2>/dev/null && [ -s "$api_json" ]; then
 		api_ok=1
+	else
+		# The manifest can name a release that was never published (its
+		# build failed): use the newest real release instead. Its package
+		# versions may be older than the manifest's asset names.
+		warn "release $tag not found; falling back to the latest release"
+		if fetch "$API/releases/latest" "$api_json" 2>/dev/null && [ -s "$api_json" ]; then
+			tag=$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$api_json" | head -n1)
+			[ -n "$tag" ] && api_ok=1 && log "using release $tag"
+		fi
 	fi
 	for a in $(manifest_assets); do
 		[ -n "$a" ] || continue
+		name=$a
 		url=
-		[ "$api_ok" = 1 ] && url=$(asset_api_url "$api_json" "$a")
-		if [ -n "$url" ]; then
-			fetch "$url" "$APKDIR/$a" "Accept: application/octet-stream" && continue
-			rm -f "$APKDIR/$a" 2>/dev/null
+		if [ "$api_ok" = 1 ]; then
+			set -- $(asset_api "$api_json" "$a" "${a%%-[0-9]*}")
+			name=$1
+			url=$2
 		fi
-		fetch "$REL/download/$tag/$a" "$APKDIR/$a" || {
+		if [ -n "$url" ]; then
+			fetch "$url" "$APKDIR/$name" "Accept: application/octet-stream" && continue
+			rm -f "$APKDIR/$name" 2>/dev/null
+		fi
+		fetch "$REL/download/$tag/$a" "$APKDIR/$a" ||
+		fetch "$REL/latest/download/$a" "$APKDIR/$a" || {
 			warn "download failed: $a"
 			last=$(grep . "$LOG" 2>/dev/null | tail -n1)
 			[ -n "$last" ] && warn "  $last"

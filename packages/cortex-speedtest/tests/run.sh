@@ -26,20 +26,30 @@ FAKE_PORT=$port "$UCODE" -S $LIBS "$here/test.uc"
 # --engine kernel without the module: a failed test, not a silent fallback
 ! "$UCODE" -S $LIBS "$pkg/files/cortex-speedtest.uc" run --job t2 --host "127.0.0.1:$port" \
 	--streams 1 --duration 1 --state "$tmp/run2" --history "$tmp/h.jsonl" --kdev "$tmp/no-device" --engine kernel
+# --wan on a host without ubus: wan_egress() finds no netifd status and falls
+# back to the route lookup, so the test still completes and records the WAN.
+# Regression guard: a ucode array method that does not exist crashed the worker
+# here ("left-hand side is not a function") before the fix.
+"$UCODE" -S $LIBS "$pkg/files/cortex-speedtest.uc" run --job t3 --host "127.0.0.1:$port" \
+	--wan wanb --streams 1 --duration 1 --state "$tmp/run3" --history "$tmp/h.jsonl" --kdev "$tmp/no-device"
 python3 - "$tmp" <<'PY'
 import json, sys
 t = sys.argv[1]
 s = json.load(open(t + '/run/status.json'))
 s2 = json.load(open(t + '/run2/status.json'))
+s3 = json.load(open(t + '/run3/status.json'))
 h = [json.loads(l) for l in open(t + '/h.jsonl')]
 assert s['state'] == 'done' and s['progress'] == 1, s
 assert s['down'] > 0 and s['up'] > 0 and s['latency'] is not None, s
 assert len(s['live']['down']) >= 4 and len(s['live']['up']) >= 4, s['live']
 assert s['engine'] == 'userspace' and s['engines'] == {'down': 'userspace', 'up': 'userspace'}, s
 assert s2['state'] == 'failed' and 'kernel engine' in s2['error'], s2
-assert len(h) == 2 and h[0]['id'] == 't1' and h[0]['down'] == s['down'] and h[0]['engine'] == 'userspace', h
+assert s3['state'] == 'done' and s3['wan'] == 'wanb', s3
+assert len(h) == 3 and h[0]['id'] == 't1' and h[0]['down'] == s['down'] and h[0]['engine'] == 'userspace', h
 assert h[0]['engines'] == {'down': 'userspace', 'up': 'userspace'}, h
 assert h[1]['id'] == 't2' and h[1]['error'], h
+assert h[2]['id'] == 't3' and h[2]['wan'] == 'wanb', h
 print('cli run: down %s up %s Mbit/s, latency %s ms, jitter %s ms, engine %s' % (s['down'], s['up'], s['latency'], s['jitter'], s['engine']))
 print('cli run, kernel engine forced without the module: %s' % s2['error'])
+print('cli run --wan wanb (no ubus on host): %s, wan recorded' % s3['state'])
 PY

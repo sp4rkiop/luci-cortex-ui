@@ -380,6 +380,18 @@ export function parse_line(l) {
 	return { t: +f[0], avg: v(f[1]), min: v(f[2]), max: v(f[3]), jit: v(f[4]), sent: +f[5], lost: +f[6], m: MNAME[f[7]] };
 };
 
+/* a safe mwan3 WAN name, used in history paths and shell arguments */
+export function wan_valid(w) {
+	return type(w) == 'string' && match(w, /^[A-Za-z0-9_]{1,15}$/) ? w : null;
+};
+
+/* history file: the default route, or one mwan3 WAN when wan is given */
+export function hist_path(run, id, wan) {
+	const w = wan_valid(wan);
+
+	return w ? `${run}/hist-wan/${w}/${id}` : `${run}/hist/${id}`;
+};
+
 /* history file: first line "# <host>", then records; returns [] when the host differs */
 export function hist_read(path, host, since) {
 	const text = fs.readfile(path);
@@ -477,24 +489,30 @@ export function series(recs, step) {
 /*
  * Resolve a host to one address: an IP literal as is, else the first IPv4
  * address (the default route here is IPv4), else the first IPv6 one.
+ * family (4 or 6) asks for that family only (a per-WAN worker).
  * Returns { address, family } or null.
  */
-export function resolve(host, v6ok) {
+export function resolve(host, v6ok, family) {
 	if (is_ip(host))
 		return { address: host, family: index(host, ':') >= 0 ? 6 : 4 };
 
 	const ai = socket.addrinfo(host, null, { socktype: socket.SOCK_STREAM });
-	let v6 = null;
+	let v4 = null, v6 = null;
 
 	for (let a in (ai ?? [])) {
-		if (a.family == socket.AF_INET)
-			return { address: a.addr.address, family: 4 };
+		if (a.family == socket.AF_INET && !v4)
+			v4 = { address: a.addr.address, family: 4 };
 
 		if (a.family == socket.AF_INET6 && !v6)
 			v6 = { address: a.addr.address, family: 6 };
 	}
 
-	return v6ok === false ? null : v6;
+	if (family == 4)
+		return v4;
+	if (family == 6)
+		return v6ok === false ? null : v6;
+
+	return v4 || (v6ok === false ? null : v6);
 };
 
 /* ---------------------------------------------------------------------

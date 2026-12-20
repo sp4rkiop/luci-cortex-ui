@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cortex-speedtest
 PKG_VERSION:=1.1
-PKG_RELEASE:=6
+PKG_RELEASE:=9
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Ankur Pandey <ankurpandeyvns@gmail.com>
 
@@ -86,5 +86,4 @@ define Package/cortex-speedtest/prerm
 exit 0
 endef
 
-$(eval $(call KernelPackage,cortex-speedtest))
 $(eval $(call BuildPackage,cortex-speedtest))

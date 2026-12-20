@@ -23,7 +23,7 @@
  * Licensed to the public under the Apache License 2.0.
  */
 
-const callStart = rpc.declare({ object: 'cortex.speedtest', method: 'start', params: [ 'server' ], expect: { '': {} } });
+const callStart = rpc.declare({ object: 'cortex.speedtest', method: 'start', params: [ 'server', 'wan' ], expect: { '': {} } });
 const callStatus = rpc.declare({ object: 'cortex.speedtest', method: 'status', expect: { '': {} } });
 const callCancel = rpc.declare({ object: 'cortex.speedtest', method: 'cancel', expect: { '': {} } });
 const callHistory = rpc.declare({ object: 'cortex.speedtest', method: 'history', params: [ 'limit' ], expect: { 'results': [] } });
@@ -32,6 +32,8 @@ const callSetSchedule = rpc.declare({ object: 'cortex.speedtest', method: 'set_s
 	params: [ 'enabled', 'interval', 'hours', 'time', 'weekday' ], expect: { '': {} } });
 
 const POLL_MS = 400;
+/* how many history results the widget keeps, to find the selected WAN's last */
+const HIST = 50;
 const PHASE = {
 	start: _('Starting'),
 	select: _('Finding a server'),
@@ -69,7 +71,8 @@ function path(r) {
 }
 
 const Widget = baseclass.extend({
-	/* o: { onMode(testing) } */
+	/* o: { onMode(testing), onLive(st), wan(): the mwan3 WAN name to test on;
+	   its last result is what the button shows when set } */
 	__init__(o) {
 		this.o = o || {};
 		this.testing = false;
@@ -90,11 +93,12 @@ const Widget = baseclass.extend({
 
 	/* resolves once the object answered; the widget stays hidden without it */
 	load() {
-		return Promise.all([ callStatus().catch(() => null), callHistory(1).catch(() => null) ]).then(([ st, h ]) => {
+		return Promise.all([ callStatus().catch(() => null), callHistory(HIST).catch(() => null) ]).then(([ st, h ]) => {
 			if (!st) return false;
 
 			this.node.hidden = false;
-			this.last = (h || [])[0] || null;
+			this.hist = h || [];
+			this.last = this.lastRec();
 			this.st = st;
 
 			if (st.state == 'running')
@@ -104,6 +108,23 @@ const Widget = baseclass.extend({
 
 			return true;
 		});
+	},
+
+	/* the newest result to show: the selected WAN's own last test when a WAN
+	   is selected (the dashboard's tabs), else the overall newest */
+	lastRec() {
+		const w = this.o.wan?.();
+
+		if (!w)
+			return (this.hist || [])[0] || null;
+
+		return (this.hist || []).filter((r) => r.wan == w)[0] || null;
+	},
+
+	/* the dashboard switched WAN tab: re-point the shown result at that WAN */
+	setWan() {
+		this.last = this.lastRec();
+		this.draw();
 	},
 
 	press() {
@@ -116,7 +137,9 @@ const Widget = baseclass.extend({
 		this.st = { state: 'start', phase: 'start', live: {} };
 		this.enter(false);
 
-		return callStart().then((r) => {
+		/* '' not null: ubus rejects null for the declared string arg, which
+		   is why a test never started on a router without mwan3 */
+		return callStart(undefined, this.o.wan?.() || '').then((r) => {
 			if (!r?.ok && r?.error != 'running')
 				this.st = { state: 'failed', error: r?.error || _('Could not start the test.') };
 
@@ -157,8 +180,9 @@ const Widget = baseclass.extend({
 					this.timer = window.setTimeout(() => this.poll(), POLL_MS);
 			}
 			else if (st.state == 'done') {
-				return callHistory(1).then((h) => {
-					this.last = (h || [])[0] || this.last;
+				return callHistory(HIST).then((h) => {
+					this.hist = h || this.hist;
+					this.last = this.lastRec() || this.last;
 					this.say(_('Speed test finished: download %s, upload %s, latency %s ms.').format(mbps(st.down), mbps(st.up), st.latency ?? '-'));
 					this.back = window.setTimeout(() => this.leave(), 15000);
 				});

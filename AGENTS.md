@@ -723,6 +723,157 @@ users lose nothing. Easy to reverse.
     disconnected). Release manifest still points at the prior published assets
     until republished.
 
+33. **Per-WAN latency + mwan3 ISP lookup (2026-12-20, branch
+    `feat/per-wan-latency-isp`, cortex-common r4, cortex-latency r7,
+    luci-app-cortex r53).** When mwan3 is configured, `cortex-latency` probes
+    each active WAN's targets through `mwan3 use <iface>` (short-lived `once`
+    workers, per-WAN state/history under `/tmp/cortex-latency/hist-wan/<wan>/`)
+    and `cortex.latency status` exposes `wans`; `history` takes an optional
+    `wan`. The dashboard latency drawer gains a WAN selector (multi-WAN), 24h
+    history keyed by WAN, and never falls back to the default route's values
+    for a failed WAN; the Internet table's Latency column prefers per-WAN
+    probes. `cortex.isp wans` looks up other WANs via `mwan3 use <iface> curl`
+    (cache `isp-mwan3-<iface>.json`); without mwan3 both paths stay on the
+    default route/device path. Two gotchas fixed: (1) an rpcd ucode plugin
+    (`cortex-isp.uc`) cannot call the mwan3 ubus object because mwan3 is hosted
+    by the same rpcd - it deadlocks until timeout and fell back to the device
+    lookup. Build groups from UCI (`mwan.groups()`) and rely on
+    `network.interface dump` for `up` instead. (2) `rpc.declare` with
+    `expect: { wans: {} }` unwraps to the inner map, so assign the reply
+    directly (`this.ispW = w`). Verified 2026-12-20: host tests (common 52/0,
+    latency 183/0, fake-mwan3 `run.sh`), `check-ucode.sh` compiles, JS syntax;
+    built and installed on the main router (config md5s unchanged, rpcd
+    reloaded, ping/routes OK): `cortex.isp wans` returns Jio AS55836 for wanb
+    while the primary stays Airtel, `cortex.latency status` shows wan and wanb
+    with targets and history; dashboard WAN selector `WAN (Active)`/`WANB`
+    switches rows, details and 24H, Internet table shows Airtel/Jio and
+    per-WAN latency, 1280/390 px no overflow, zero console/network errors.
+    Skipped: lab router (SSH unreachable), a mwan3-less router (fake-mwan3 and
+    host tests only), and apply/save on the production router. Release manifest
+    not republished.
+
+34. **WAN tabs, per-WAN uptime %, per-WAN speedtest (2026-12-20, commits
+    `fa03258`/`99b5e6d`/`fc035ca`, luci-app-cortex r56, cortex-speedtest r7).**
+    - **Uptime % regression fixed:** r53's `cortex.latency history` gained a
+      string `wan` argument, but the dashboard/SLA callers passed `wan: null`;
+      ubus rejects `null` for a string arg (`Invalid argument`), so `uptime()`,
+      the SLA Availability and the 24h overlay all came back empty. `latency.js`
+      now sends `''` for the default route (`callHistory(..., wan || '')`, and
+      `loadHist` passes the WAN string directly). No daemon/rpcd change.
+    - **WAN tabs restored** (r45's, correctly): shown only when mwan3 has >=2
+      enabled connections. The selected tab drives the console card's ISP,
+      IPv4/IPv6, status chips, per-WAN live rate, uptime % and the latency
+      strip/SLA panel. Two r46 bugs fixed: the ISP reply is unwrapped by
+      `expect` (`this.ispW = w`, not `w.wans`), and a non-uplink WAN's IPv6 uses
+      only its own interface/companion (`wanIp6`), never the uplink's
+      delegated-prefix address. The Multi-WAN card stays alongside the tabs.
+      Monthly Data Usage moved under System Uptime as a whole-router figure.
+      `cortex/latency.js` gains `selectWan()` (the tabs drive the widget) and
+      `activeWan()` keeps an explicitly chosen WAN even when its probe failed.
+    - **Per-WAN speedtest:** `cortex.speedtest start { wan }` and
+      `cortex-speedtest start/run --wan <iface>` run the test under
+      `mwan3 use <iface>`; the result and history carry `wan`. rpcd validates the
+      name (`cortex.mwan3 valid_iface`), that mwan3 is installed and that the
+      interface exists in mwan3 config; without mwan3 the argument is refused and
+      the default-route path is unchanged. The dashboard speedtest widget passes
+      the selected tab's WAN.
+    - **Gotcha (verified):** under `mwan3 use <wan>` the sockets are bound to the
+      WAN (device/source/fw mark) but `ip route get` still answers from the main
+      table, so a WAN test's recorded `iface`/`gateway`/`src` name the default
+      route, not the WAN. The result is therefore labelled in the UI with the WAN's
+      ISP instead (r56): the speedtest widget's `wanTag()` uses the dashboard's
+      `ispOf()` (uplink ISP from `cortex.isp status`, other WANs from the
+      `cortex.isp wans` map), so the button tooltip and the running-test line read
+      e.g. "… ↓ 47.4 ↑ 47.8 Mbps · Jio". `wan` stays the authoritative tag.
+    - **r56 UI fixes (verified):** the WANB throughput row rendered
+      "[object HTMLSpanElement]" because `rateText()`'s child array was wrapped in
+      another array before `E()`; `rateText()` now returns a flat array passed
+      straight to `E` (and `pollWanRates` fills it the same way). The non-uplink WAN
+      row drops the always-on "Online" chip and Primary/Active (the Multi-WAN card
+      has them); a warning chip shows only when the WAN is not connected. The
+      latency strip no longer prefixes the WAN name (the tabs say which WAN).
+    - Verified on the main router (r56/r7 installed, config md5s unchanged, ping
+      OK, uptime continuous): dashboard tabs WAN/WANB; WAN tab shows the primary
+      ISP with `100.00%`; WANB tab shows the secondary ISP, `100.00%` (no Online
+      chip), its own IPv4 and `-` IPv6 (no fallback), a real per-WAN rate (no DOM
+      garbage) and the latency strip without a WAN name; Monthly Data Usage sits
+      under System Uptime and is identical on both tabs; the speedtest tooltip is
+      labelled with the WAN's ISP; 1280/390 px no overflow; zero console/network
+      errors. A speedtest on WANB completed (~47 down / ~47 up Mbit/s,
+      `wan: "wanb"` in status and history). Host tests: common 52/0, latency 183/0,
+      speedtest 95/1 (the one failure is the pre-existing stale "kernel package
+      ships KMOD" assertion, unrelated). Release manifest not republished.
+    - **Real egress per WAN + per-WAN result, ISP label reverted (2026-12-20,
+      commits `3e677d3`/`4a64e07`, luci-app-cortex r57, cortex-speedtest r9).**
+      - The ISP labelling of the speed-test result (r56's `wanTag`/`ispOf`/
+        `ispNameOf`) was reverted at the user's request. Instead the widget keeps
+        the last 50 history records and shows the selected WAN tab's own last
+        result (`lastRec()` filters by `wan`; no selection → overall newest);
+        a tab click calls `speed.setWan()`, and the dashboard also calls it when
+        tabs render. `wan=null` records (scheduled/default-route) only surface
+        on a router without tabs.
+      - A WAN test now records that WAN's own egress: `wan_egress(wan)` reads
+        netifd (`ubus call network.interface.<wan> status` → `l3_device`,
+        `ipv4-address[0]`, the default `route` nexthop) because `ip route get`
+        answers from the main table and named the primary WAN for a wanb test;
+        it returns null for an unknown/absent interface and `cmd_run` falls back
+        to `route(peer)`.
+      - **Gotcha (verified): ucode has no `Array.prototype.filter`** (or `.map`
+        etc. as methods) — `[1,2,3].filter(...)` throws "left-hand side is not a
+        function"; the codebase uses the global `map`/`filter` functions and
+        `for...in` loops. The first r8 build used `.filter` and crashed every
+        `--wan` worker ("the test process stopped unexpectedly"); fixed with a
+        loop.
+      - **Test-suite fix:** the stale "kernel package ships KMOD" assertion
+        (the KernelPackage was dropped earlier, the assertion kept) made test.uc
+        exit 1, and `run.sh`'s `set -ef` aborted before the CLI section — the
+        end-to-end CLI runs never executed. Dropped the assertion and the dead
+        `$(eval $(call KernelPackage,...))` Makefile line; added a `--wan`
+        regression guard (t3: no ubus on the host → falls back to the route
+        lookup, records the WAN). Suite now runs whole: 95/0 plus the CLI runs.
+      - Verified on the main router (r57/r9, config md5s unchanged, ping OK,
+        uptime continuous): a WANB speedtest completed and recorded that WAN's
+        own egress — its netifd device, source address and gateway (before the
+        fix the same test recorded the primary WAN's path). The Settings ›
+        Internet history Path column shows the WAN's device and gateway, and
+        the info line "last time out through …" matches; older pre-fix rows
+        keep their recorded path. Dashboard tooltip per tab: WAN shows WAN's
+        own last test (~1 h ago), WANB shows WANB's last (minutes ago); the
+        two differ, no ISP name, no DOM garbage; 1280/390 px no overflow; zero
+        console/network errors. Release manifest not republished.
+    - **Lab-router install + two bug fixes (2026-12-20, commits `fcb7cd5`/`78f094e`,
+      luci-app-cortex r58/r59).** The lab router (25.12.6, aarch64, ucode
+      2026.07.09, **no mwan3**) was on app r49 / speedtest r6 / latency r5 /
+      common r2; upgraded to r59 / r9 / r7 / r4 (theme r11, clientid r8, chanai
+      r5 already matched). Config md5s unchanged, 192 packages, all cortex
+      modules + rpcd objects compile, 9 ubus objects, services run.
+      - **Speed test never started without mwan3 (r58, verified).** With no
+        mwan3 the dashboard has no WAN selection, so the widget called
+        `cortex.speedtest start` with `wan: null` — ubus rejects null for the
+        declared string arg ("Invalid argument"), the test never started, and the
+        button sat at "Starting…" (or, once the poll picked up the previous done
+        status, showed the old result as the running test). Prod never showed it
+        because `wanSel` is always a tab name there. Fix: send `''` (rpcd already
+        treats an empty wan as "no WAN") — the same fix the latency history call
+        got. Lab: the button now runs a full test and the tooltip shows the new
+        result; zero console errors.
+      - **Dashboard poll threw every tick (r59, verified).** `render()` named its
+        fifth argument `chanai`, shadowing the `'require cortex.chanai as
+        chanai'` binding for the whole render body, so the 30 s data poll called
+        `.status()` on the chanai *status data object* instead of the module —
+        "chanai.status is not a function" on every tick, on routers where
+        Channel AI is installed and the channels widget is in the layout (the lab;
+        prod's condition was false, so it never threw). Renamed the argument to
+        `chanaiSt`; the poll refreshes the snapshot again. Lab: zero exceptions
+        past the 30 s tick, console card renders, no overflow. Release manifest
+        not republished.
+      - **Main router upgraded r57→r59 (2026-12-20, read-only check).** Config
+        md5s unchanged, both WAN routes and the default route intact, uptime
+        continuous (no reboot). Dashboard WAN/WANB tabs and the per-WAN speed-test
+        tooltip still work (the two tabs show different last results, no ISP
+        label), Internet page shows the Multi-WAN and Speed Test boxes, 1280/390 px
+        no overflow, zero console/network errors.
+
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all

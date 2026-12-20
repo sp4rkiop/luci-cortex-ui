@@ -1,6 +1,10 @@
 // rpcd ucode plugin: object "cortex.speedtest".
 //
-//   start        { server? }  -> { ok, job } | { ok: false, error: "running", job }
+//   start        { server?, wan? }  -> { ok, job } | { ok: false, error: "running", job }
+//                wan: an mwan3 interface name; the test runs under "mwan3
+//                use", so a multi-WAN router can test a non-default WAN.
+//                Requires mwan3; refused when it is absent or wan is not an
+//                mwan3 interface.
 //   status                    -> { job, state: running|done|failed|cancelled|idle,
 //                                  phase: start|select|latency|download|upload,
 //                                  progress 0..1, mbps (live), down, up, latency,
@@ -23,6 +27,7 @@ import { readfile, writefile, access, popen } from 'fs';
 import { connect } from 'ubus';
 import { cursor } from 'uci';
 import * as st from 'cortex.speedtest';
+import * as mwan from 'cortex.mwan3';
 
 const ubus = connect();
 const CONF = 'cortex-speedtest';
@@ -65,14 +70,30 @@ function schedule(c) {
 
 const methods = {
 	start: {
-		args: { server: '' },
+		args: { server: '', wan: '' },
 		call: function(req) {
 			const sv = req.args?.server;
 
 			if (sv != null && sv != '' && !match('' + sv, /^[0-9]+$/))
 				return { ok: false, error: 'server must be a speedtest.net server id' };
 
-			const p = popen(`/usr/sbin/cortex-speedtest start --trigger manual${sv ? ` --server ${sv}` : ''}`);
+			const wan = req.args?.wan;
+			let wanArg = '';
+
+			if (wan != null && wan != '') {
+				const w = '' + wan;
+
+				if (!mwan.valid_iface(w))
+					return { ok: false, error: 'wan must be an mwan3 interface name' };
+				if (!access(mwan.BIN, 'x') || !access(mwan.WRAPPER, 'r'))
+					return { ok: false, error: 'mwan3 is not installed' };
+				if (!cursor().get('mwan3', w))
+					return { ok: false, error: 'wan is not an mwan3 interface' };
+
+				wanArg = ` --wan ${w}`;
+			}
+
+			const p = popen(`/usr/sbin/cortex-speedtest start --trigger manual${sv ? ` --server ${sv}` : ''}${wanArg}`);
 			const out = p ? p.read('all') : '';
 
 			p?.close();

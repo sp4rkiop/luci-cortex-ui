@@ -29,7 +29,7 @@
  */
 
 const callStatus = rpc.declare({ object: 'cortex.latency', method: 'status', expect: { '': {} } });
-const callHistory = rpc.declare({ object: 'cortex.latency', method: 'history', params: [ 'target', 'range' ], expect: { '': {} } });
+const callHistory = rpc.declare({ object: 'cortex.latency', method: 'history', params: [ 'target', 'range', 'wan' ], expect: { '': {} } });
 const callIcons = rpc.declare({ object: 'cortex.latency', method: 'icons', params: [ 'targets' ], expect: { 'icons': {} } });
 const callSet = rpc.declare({ object: 'cortex.latency', method: 'set_targets', params: [ 'targets', 'interval' ], expect: { '': {} } });
 const callRefresh = rpc.declare({ object: 'cortex.latency', method: 'refresh_icon', params: [ 'target' ], expect: { '': {} } });
@@ -342,18 +342,27 @@ const Widget = baseclass.extend({
 		this.bar = E('button', { 'type': 'button', 'class': 'u-dlat', 'hidden': '', 'click': () => this.o.open?.() });
 
 		this.range = data.store('cortex.lat.range') == '24h' ? '24h' : '1h';
+		this.wan = data.store('cortex.lat.wan') || null;
 		this.open = {};
 		this.rows = {};
 		this.hist = {};
 		this.st = null;
 		this.fast = 0;
 
+		this.wanSel = E('select', { 'class': 'cbi-input-select u-lat-wan', 'aria-label': _('WAN'), 'hidden': '', 'change': (ev) => {
+			this.wan = ev.target.value;
+			data.store('cortex.lat.wan', this.wan);
+			this.hist = {};
+			this.draw();
+			if (this.range == '24h') this.loadHist().then(() => this.draw());
+		} });
 		this.list = E('div', { 'class': 'u-lat-list', 'role': 'list', 'aria-label': _('Internet latency') });
 		this.capBox = E('div', { 'class': 'u-cap u-cap-sm', 'role': 'group', 'aria-label': _('Time range') });
 		this.node = E('section', { 'class': 'u-box u-widget u-lat', 'hidden': '' }, [
 			E('header', { 'class': 'u-widget-h u-lat-h' }, [
 				E('span', {}, [ _('Internet Latency') ]),
 				E('div', { 'class': 'u-lat-tools' }, [
+					this.wanSel,
 					this.capBox,
 					E('button', { 'type': 'button', 'class': 'u-iconbtn u-lat-edit', 'aria-label': _('Edit latency targets'), 'data-tip': _('Edit'),
 						'click': () => this.edit() }, [ data.icon('pencil') ])
@@ -362,6 +371,89 @@ const Widget = baseclass.extend({
 			this.list
 		]);
 		this.drawCap();
+	},
+
+	/* mwan3 WANs with per-WAN probes; a failed WAN stays in the list so
+	   selecting it never falls back to the default route's values */
+	allWans() {
+		return (this.st?.wans || []).filter((w) => w?.name);
+	},
+
+	okWans() {
+		return this.allWans().filter((w) => !w.error);
+	},
+
+	activeWan() {
+		const all = this.allWans();
+
+		if (!all.length)
+			return null;
+
+		/* a WAN chosen elsewhere (the dashboard's tabs) stays selected even
+		   when its probe failed: its own values are shown, never the
+		   default route's */
+		if (this.wan && all.some((w) => w.name == this.wan))
+			return this.wan;
+
+		const ok = this.okWans();
+		const pick = ok.find((w) => w.active) || ok[0] || all.find((w) => w.active) || all[0];
+
+		return pick.name;
+	},
+
+	/* choose a WAN from outside (the dashboard's tabs); no stored choice */
+	selectWan(name) {
+		if (this.wan == (name || null))
+			return;
+
+		this.wan = name || null;
+		this.hist = {};
+		this.draw();
+
+		if (this.range == '24h')
+			this.loadHist().then(() => this.draw());
+	},
+
+	/* the enabled targets with the selected WAN's data; the default route
+	   when no mwan3 WAN is present */
+	targets() {
+		const st = this.st;
+		const w = this.activeWan();
+
+		if (!st)
+			return [];
+
+		if (!w)
+			return st.targets || [];
+
+		const ws = (st.wans || []).find((x) => x.name == w);
+
+		return (st.targets || []).map((t) => {
+			const d = ws?.targets?.[t.id];
+
+			return Object.assign({}, t, d || { current: null, avg: null, min: null, max: null, jitter: null, loss: null, samples: 0, spark: [], last: null, probe: null, address: null },
+				{ error: d?.error ?? ws?.error ?? null });
+		});
+	},
+
+	drawWanSel() {
+		const ws = this.allWans();
+		const show = ws.length > 1;
+
+		this.wanSel.hidden = !show;
+
+		if (!show) {
+			dom.content(this.wanSel, []);
+			return;
+		}
+
+		const cur = this.activeWan();
+
+		dom.content(this.wanSel, ws.map((w) => E('option', { 'value': w.name, 'selected': w.name == cur ? '' : null },
+			[ `${data.netLabel(w.name)}${w.active ? ` (${_('Active')})` : ''}${w.error ? ` (${_('No answer')})` : ''}` ])));
+
+		this.wanSel.value = cur;
+		this.wanSel.setAttribute('aria-label', _('WAN for latency probes'));
 	},
 
 	drawCap() {
@@ -413,33 +505,42 @@ const Widget = baseclass.extend({
 
 	/* 24 h: five-minute points from the history call, refreshed at most every 5 minutes */
 	loadHist(force) {
-		const ts = (this.st?.targets || []).filter((t) => t.enabled);
+		const ts = this.targets().filter((t) => t.enabled);
+		const wan = this.activeWan() || '';
 
 		return Promise.all(ts.map((t) => {
 			const h = this.hist[t.id];
 
-			if (!force && h && h.host == t.host && Date.now() - h.at < 300000)
+			if (!force && h && h.host == t.host && h.wan == wan && Date.now() - h.at < 300000)
 				return null;
 
-			return callHistory(t.id, '24h').then((r) => {
-				this.hist[t.id] = { host: t.host, at: Date.now(), points: r?.points || [] };
+			/* '' is the default route: the router's wan argument is a string */
+			return callHistory(t.id, '24h', wan).then((r) => {
+				this.hist[t.id] = { host: t.host, wan, at: Date.now(), points: r?.points || [] };
 			}).catch(() => {});
 		}));
 	},
 
 	points(t) {
+		const h = this.hist[t.id];
+
 		if (this.range == '24h')
-			return (this.hist[t.id]?.host == t.host ? this.hist[t.id].points : []).map((p) => [ p[0], p[1] ]);
+			return (h?.host == t.host && h.wan == (this.activeWan() || '') ? h.points : []).map((p) => [ p[0], p[1] ]);
 
 		return (t.spark || []).map((p) => [ p[0], p[1] ]);
 	},
 
 	draw() {
 		const st = this.st;
-		const ts = st.targets.filter((t) => t.enabled);
+		const ts = this.targets().filter((t) => t.enabled);
 
-		/* the name says each target and its value (an aria-label would hide them) */
-		dom.content(this.bar, [ data.icon('globe'), E('span', { 'class': 'u-cx-sr' }, [ _('Internet Latency') ]), ...(ts.length ? ts.slice(0, 3).map((t) => E('span', { 'class': `u-dlat-t ${level(t)}`,
+		this.drawWanSel();
+
+		/* the name says each target and its value (an aria-label would hide them);
+		   the WAN is not named here — the dashboard's WAN tabs (or the WAN
+		   selector above) already say which WAN this strip measures */
+		dom.content(this.bar, [ data.icon('globe'), E('span', { 'class': 'u-cx-sr' }, [ _('Internet Latency') ]),
+			...(ts.length ? ts.slice(0, 3).map((t) => E('span', { 'class': `u-dlat-t ${level(t)}`,
 			'data-tip': `${t.name} · ${LEVEL[level(t)]}` }, [ avatar(t), E('span', { 'class': 'u-cx-sr' }, [ `${t.name}:` ]), t.current != null ? ms(t.current) : '-' ])) : [ _('No latency targets') ]) ]);
 
 		if (!ts.length) {
@@ -549,7 +650,7 @@ const Widget = baseclass.extend({
 
 	toggle(id) {
 		const r = this.rows[id];
-		const t = this.st.targets.filter((x) => x.id == id)[0];
+		const t = this.targets().filter((x) => x.id == id)[0];
 		const on = !this.open[id];
 
 		this.open[id] = on;
@@ -610,8 +711,8 @@ const Widget = baseclass.extend({
 return baseclass.extend({
 	widget: (o) => new Widget(o),
 	status: () => callStatus().then((s) => Array.isArray(s?.targets) ? learn(s) : null).catch(() => null),
-	/* a target's history (raw: the caller handles errors) */
-	history: (target, range) => callHistory(target, range),
+	/* a target's history (raw: the caller handles errors); '' is the default route */
+	history: (target, range, wan) => callHistory(target, range, wan || ''),
 	/* level(t) -> good, fair, poor or none; label(level) -> its word */
 	fmt: { ms, pct, level, label: (l) => LEVEL[l] },
 	/* the grades in ms: good up to GOOD, fair up to FAIR */

@@ -5,6 +5,8 @@
 // Cache layout (the names and the JSON fields (asn, name) are a contract):
 //   /tmp/cortex/isp.json              the uplink's answer
 //   /tmp/cortex/isp-<device>.json     another WAN's, looked up through it
+//   /tmp/cortex/isp-mwan3-<iface>.json  an mwan3 WAN's, looked up with
+//                                       "mwan3 use <iface>" (no WAN address)
 //   .running next to each: a lookup is under way (marker, removed at the end)
 //   .attempt next to each: the key of the last attempt (its mtime: when)
 //

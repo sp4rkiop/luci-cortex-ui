@@ -21,6 +21,7 @@
 
 import * as fs from 'fs';
 import * as lat from 'cortex.latency';
+import * as mwan from 'cortex.mwan3';
 
 const CONF = 'cortex-latency';
 
@@ -127,19 +128,30 @@ function nulls(n) {
  * silent cycles in a row for one that has (a single silent cycle on a busy
  * line is loss, not a host that filters ICMP).
  */
-function measure(t, st, set) {
+function measure(t, st, set, family) {
 	const n = set.count;
-	let a = lat.resolve(t.host, set.v6);
+	let a;
 
-	if (a)
-		st.dns = { ...a, t: time() };
-	else if (st.dns && time() - st.dns.t < 3600)
-		a = st.dns;	/* resolver hiccup: keep the last address for an hour */
+	if (family) {
+		a = lat.resolve(t.host, set.v6, family == '6' ? 6 : 4);
 
-	if (!a) {
-		const r = lat.cycle(nulls(n), null);
+		/* this target has no address of the interface's family */
+		if (!a || a.family != family)
+			return { skip: true };
+	}
+	else {
+		a = lat.resolve(t.host, set.v6);
 
-		return { rec: r, address: null, family: null, error: 'name not resolved' };
+		if (a)
+			st.dns = { ...a, t: time() };
+		else if (st.dns && time() - st.dns.t < 3600)
+			a = st.dns;	/* resolver hiccup: keep the last address for an hour */
+
+		if (!a) {
+			const r = lat.cycle(nulls(n), null);
+
+			return { rec: r, address: null, family: null, error: 'name not resolved' };
+		}
 	}
 
 	const want = t.method ?? 'auto';
@@ -191,25 +203,53 @@ function write_json(path, v) {
 	return fs.writefile(tmp, sprintf('%J', v)) && fs.rename(tmp, path);
 }
 
-function status_of(cfg, state, running) {
+function target_state(st, since, seen) {
+	const recs = filter(st.recs, (r) => r.t >= since);
+
+	if (seen != null && st.seen != seen)
+		return null;
+
+	return {
+		host: st.host, address: st.address, family: st.family, method: st.method, error: st.error,
+		last: st.last, stats: lat.stats(recs),
+		spark: map(lat.series(recs, 0), (p) => [ p[0], p[1], p[4] ])
+	};
+}
+
+function status_of(cfg, state, running, wan_states) {
 	const ts = {};
 	const since = time() - 3600;
 
 	for (let t in cfg.targets) {
 		const st = state[t.id];
 
-		if (!st) continue;
-
-		const recs = filter(st.recs, (r) => r.t >= since);
-
-		ts[t.id] = {
-			host: st.host, address: st.address, family: st.family, method: st.method, error: st.error,
-			last: st.last, stats: lat.stats(recs),
-			spark: map(lat.series(recs, 0), (p) => [ p[0], p[1], p[4] ])
-		};
+		if (st) ts[t.id] = target_state(st, since);
 	}
 
-	return { updated: time(), pid: running ? +(fs.readlink('/proc/self') ?? 0) : null, interval: cfg.settings.interval, targets: ts };
+	const wans = [];
+
+	for (let name in keys(wan_states ?? {})) {
+		const ws = wan_states[name];
+		const wt = {};
+
+		if (!ws.error)
+			for (let t in cfg.targets) {
+				const st = ws.targets[t.id];
+
+				if (st) {
+					const d = target_state(st, since, ws.updated);
+
+					if (d) wt[t.id] = d;
+				}
+			}
+
+		push(wans, { name, active: ws.active === true, ifaces: ws.ifaces ?? [], error: ws.error ?? null, targets: wt });
+	}
+
+	return {
+		updated: time(), pid: running ? +(fs.readlink('/proc/self') ?? 0) : null, interval: cfg.settings.interval,
+		targets: ts, wans
+	};
 }
 
 /* ---------------------------------------------------------------------
@@ -346,16 +386,219 @@ function spawn_icons() {
 }
 
 /* ---------------------------------------------------------------------
+ * per-WAN probes (mwan3)
+ *
+ * A socket can only be bound to a WAN by a process started through
+ * "mwan3 use <iface>", which preloads mwan3's wrapper. Each active WAN's
+ * enabled targets are therefore measured by a short-lived "once" worker
+ * under that wrapper, with its own state (ICMP -> TCP fallback) and
+ * history. Without mwan3, or without active interfaces, nothing runs.
+ * ------------------------------------------------------------------ */
+
+function mwan_ifaces() {
+	const uci = require('uci');
+	const c = uci.cursor();
+	const list = [];
+
+	c.foreach('mwan3', 'interface', (s) => {
+		push(list, { name: s['.name'], family: s.family == 'ipv6' ? 'ipv6' : 'ipv4', enabled: s.enabled != '0' });
+	});
+
+	return list;
+}
+
+function mwan_status() {
+	const p = fs.popen('ubus call mwan3 status 2>/dev/null', 'r');
+
+	if (!p)
+		return null;
+
+	const body = p.read('all');
+
+	p.close();
+
+	try { return json(body ?? ''); }
+	catch (e) { return null; }
+}
+
+function wan_groups() {
+	/* host tests: --wan-list wan,wanb pretends those IPv4 interfaces are up */
+	if (opt.wan_list != null) {
+		const out = [];
+
+		for (let n in split(opt.wan_list, ',')) {
+			const name = mwan.valid_iface(trim(n));
+
+			if (name)
+				push(out, { name, active: true, ifaces: [ name ],
+					members: { '4': { iface: name, enabled: true, up: true, active: true } } });
+		}
+
+		return out;
+	}
+
+	if (!fs.access(mwan.BIN, 'x') || !fs.access(mwan.WRAPPER, 'r'))
+		return [];
+
+	const status = mwan_status();
+
+	return status ? mwan.active_wans(mwan_ifaces(), status) : [];
+}
+
+function sq(s) {
+	return "'" + replace(s, /'/g, "'\\''") + "'";
+}
+
+function worker_cmd(iface, group, family) {
+	const bin = opt.worker ?? '/usr/sbin/cortex-latency';
+	const state = `${opt.run}/wan-${group.name}-${family}.state`;
+	const args = [ sq(bin), 'once', '--quiet', '1', '--family', family, '--state', sq(state) ];
+
+	if (opt.config) push(args, `--config ${sq(opt.config)}`);
+	if (opt.port) push(args, `--port ${sq(opt.port)}`);
+	if (opt.resolve) push(args, `--resolve ${sq(opt.resolve)}`);
+
+	return `${opt.mwan3 ?? mwan.BIN} use ${iface} ${join(' ', args)} 2>/dev/null`;
+}
+
+function run_wan_probe(group, cfg) {
+	const recs = {};
+	let tried = 0, worked = 0;
+
+	for (let family in [ '4', '6' ]) {
+		if (family == '6' && !cfg.settings.v6)
+			continue;
+
+		const m = mwan.member_of(group, family);
+
+		if (!m) continue;
+
+		tried++;
+
+		const p = fs.popen(worker_cmd(m.iface, group, family), 'r');
+		const body = p ? p.read('all') : null;
+		const rc = p ? p.close() : -1;
+		let arr = null;
+
+		try { arr = json(body ?? ''); }
+		catch (e) { arr = null; }
+
+		if (rc != 0 || type(arr) != 'array')
+			continue;
+
+		worked++;
+
+		/* a target with both families uses the IPv4 measurement */
+		for (let r in arr)
+			if (r?.id && !(r.id in recs)) recs[r.id] = r;
+	}
+
+	return { ok: tried == 0 || worked > 0, recs };
+}
+
+function probe_wans(cfg, state, live) {
+	const whdir = `${opt.run}/hist-wan`;
+	const groups = wan_groups();
+	const active = {};
+
+	for (let group in groups) {
+		const name = group.name;
+
+		active[name] = true;
+
+		let ws = state[name];
+
+		if (!ws) ws = state[name] = { targets: {} };
+
+		ws.active = group.active === true;
+		ws.ifaces = group.ifaces;
+		ws.error = null;
+		ws.updated = lat.now();
+
+		const dir = `${whdir}/${name}`;
+
+		fs.mkdir(dir);
+
+		for (let t in cfg.targets) {
+			if (!t.enabled || !live[t.id]) continue;
+
+			const hf = lat.hist_path(opt.run, t.id, name);
+			let st = ws.targets[t.id];
+
+			if (!st || st.host != t.host) {
+				const old = lat.hist_read(hf, t.host, time() - 86400);
+
+				st = ws.targets[t.id] = { host: t.host, recs: slice(old, -lat.SPARK * 2), lines: length(old) };
+				lat.hist_write(hf, t.host, old);
+			}
+		}
+
+		for (let id in keys(ws.targets))
+			if (!live[id]) delete ws.targets[id];
+
+		const res = run_wan_probe(group, cfg);
+
+		if (!res.ok) {
+			ws.error = 'probe failed';
+			continue;
+		}
+
+		for (let id in keys(res.recs)) {
+			const st = ws.targets[id];
+
+			if (!st) continue;
+
+			const r = res.recs[id];
+			const rec = { t: r.t, avg: r.avg, min: r.min, max: r.max, jit: r.jit, sent: r.sent, lost: r.lost, m: r.m };
+			const hf = lat.hist_path(opt.run, id, name);
+
+			st.last = rec;
+			st.address = r.address;
+			st.family = r.family;
+			st.method = r.method;
+			st.error = r.error;
+			st.seen = ws.updated;
+			push(st.recs, rec);
+
+			if (length(st.recs) > lat.SPARK * 2)
+				st.recs = slice(st.recs, -lat.SPARK * 2);
+
+			lat.hist_append(hf, rec);
+
+			if (++st.lines > lat.HIST_KEEP + 120) {
+				const keep = lat.hist_read(hf, st.host, time() - 86400);
+
+				lat.hist_write(hf, st.host, keep);
+				st.lines = length(keep);
+			}
+		}
+	}
+
+	for (let name in keys(state))
+		if (!active[name]) delete state[name];
+
+	/* a disabled or removed target leaves no per-WAN history behind */
+	for (let name in (fs.lsdir(whdir) ?? [])) {
+		const dir = `${whdir}/${name}`;
+
+		for (let f in (fs.lsdir(dir) ?? []))
+			if (!live[f]) fs.unlink(`${dir}/${f}`);
+	}
+}
+
+/* ---------------------------------------------------------------------
  * daemon
  * ------------------------------------------------------------------ */
 
 function daemon() {
 	const hdir = `${opt.run}/hist`;
 	const state = {};
+	const wan_state = {};
 	let icon_check = 0, cycles = 0;
 
 	fs.mkdir(opt.run);
 	fs.mkdir(hdir);
+	fs.mkdir(`${opt.run}/hist-wan`);
 
 	while (true) {
 		const t0 = lat.now();
@@ -410,7 +653,9 @@ function daemon() {
 		for (let f in (fs.lsdir(hdir) ?? []))
 			if (!live[f]) fs.unlink(`${hdir}/${f}`);
 
-		write_json(`${opt.run}/status.json`, status_of(cfg, state, true));
+		probe_wans(cfg, wan_state, live);
+
+		write_json(`${opt.run}/status.json`, status_of(cfg, state, true, wan_state));
 
 		/* favicons: new hosts at start, then a daily check for stale ones */
 		if (!opt.no_icons && time() - icon_check > 86400) {
@@ -445,15 +690,42 @@ else if (cmd == 'icons') {
 }
 else if (cmd == 'once') {
 	const cfg = load_config();
+	const family = opt.family == '4' || opt.family == '6' ? opt.family : null;
+	let st = {};
+
+	if (opt.state) {
+		try { st = json(fs.readfile(opt.state) ?? '{}') ?? {}; }
+		catch (e) { st = {}; }
+	}
+
 	const res = [];
 
-	for (let t in cfg.targets) {
-		if (!t.enabled) continue;
+	if (!(family == '6' && !cfg.settings.v6)) {
+		const live = {};
 
-		const r = measure(t, { skip: 0 }, cfg.settings);
+		for (let t in cfg.targets) {
+			if (!t.enabled) continue;
 
-		push(res, { id: t.id, host: t.host, address: r.address, method: r.method, error: r.error, ...r.rec });
+			live[t.id] = t.host;
+
+			let s = st[t.id];
+
+			if (!s || s.host != t.host)
+				s = st[t.id] = { host: t.host, skip: 0, echo: false, miss: 0 };
+
+			const r = measure(t, s, cfg.settings, family);
+
+			if (!r.skip)
+				push(res, { id: t.id, host: t.host, address: r.address, method: r.method, error: r.error, ...r.rec });
+		}
+
+		for (let id in keys(st))
+			if (live[id] != st[id]?.host)
+				delete st[id];
 	}
+
+	if (opt.state)
+		write_json(opt.state, st);
 
 	out(res);
 	exit(0);
