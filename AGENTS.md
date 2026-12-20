@@ -644,6 +644,38 @@ users lose nothing. Easy to reverse.
         overflow at 1280/390, zero console/network errors).
       - Skipped: the weight guard and tab switching were not exercised on the
         main router (read-only); release `v25.12-2026-12-19` still holds older apks.
+    - **r46 Multi-WAN card back, console-card picker, popover help
+      (2026-12-20, commit `d15f05d`).**
+      - The r45 WAN tabs are reverted: the console card describes the uplink
+        only again and the Multi-WAN card returns (Mode, one row per enabled
+        WAN with Online/Primary/Active chips, Policy routing, Manage link).
+        The `[object HTMLSpanElement]` garbage and the wrong WANB IPv6 were
+        tab-code bugs and are gone with them.
+      - "Dashboard Cards" opens a picker beside "Dashboard Widgets": show/hide
+        and reorder (grip arrow keys) for the console-column cards (Internet,
+        Router health, Multi-WAN, Default WiFi Speeds, Traffic prioritization),
+        stored in `cortex.dash.cards` with Restore Default.
+      - The Multi-WAN mode and policy routing descriptions open as popovers
+        from an `(i)` trigger (`popovertarget` + `.u-fhelp[popover]`, the
+        set.Form pattern), so nothing clips them; the `data-tip` bubble did.
+      - Gateway-port tiles lose the Uplink legend entry and its outline ring.
+      - **mwan3 per-target latency is not usable** on these routers: `ubus call
+        mwan3 status` reports `latency: 0` for every up target and mwan3track
+        writes no `LATENCY_*` files, so the Internet table's Latency column
+        stays cortex-latency for the uplink row and `-` elsewhere (the planned
+        mwan3-sourced column was not implementable). Upstream has no multi-WAN
+        dashboard detail at all, so none of the tab issues were inherited.
+      - Verified on the lab (r46 + dummy0 `wanb` + mwan3, then restored:
+        configs md5-identical, 192 packages): card rows Mode/WAN/WANB + link,
+        no tabs; picker hides/reorders Router health and Restore Default works;
+        popover opens uncut (342-694 px inside a 1265 px viewport); tiles
+        without ring, legend without Uplink; latency column unchanged; zero
+        console errors. Installed r46 on the main router (configs md5-identical;
+        read-only: card rows `Mode Failover / WAN Online Primary Active / WANB
+        Online / Policy routing Running`, both popovers uncut, tiles/legend,
+        no overflow at 1280/390, zero console/network errors).
+      - Skipped: the picker and popovers were not exercised on the main router
+        beyond rendering; release still holds older apks.
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
