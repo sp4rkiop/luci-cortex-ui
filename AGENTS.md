@@ -752,6 +752,47 @@ users lose nothing. Easy to reverse.
     host tests only), and apply/save on the production router. Release manifest
     not republished.
 
+34. **WAN tabs, per-WAN uptime %, per-WAN speedtest (2026-12-20, commits
+    `fa03258`/`99b5e6d`, luci-app-cortex r55, cortex-speedtest r7).**
+    - **Uptime % regression fixed:** r53's `cortex.latency history` gained a
+      string `wan` argument, but the dashboard/SLA callers passed `wan: null`;
+      ubus rejects `null` for a string arg (`Invalid argument`), so `uptime()`,
+      the SLA Availability and the 24h overlay all came back empty. `latency.js`
+      now sends `''` for the default route (`callHistory(..., wan || '')`, and
+      `loadHist` passes the WAN string directly). No daemon/rpcd change.
+    - **WAN tabs restored** (r45's, correctly): shown only when mwan3 has >=2
+      enabled connections. The selected tab drives the console card's ISP,
+      IPv4/IPv6, status chips, per-WAN live rate, uptime % and the latency
+      strip/SLA panel. Two r46 bugs fixed: the ISP reply is unwrapped by
+      `expect` (`this.ispW = w`, not `w.wans`), and a non-uplink WAN's IPv6 uses
+      only its own interface/companion (`wanIp6`), never the uplink's
+      delegated-prefix address. The Multi-WAN card stays alongside the tabs.
+      Monthly Data Usage moved under System Uptime as a whole-router figure.
+      `cortex/latency.js` gains `selectWan()` (the tabs drive the widget) and
+      `activeWan()` keeps an explicitly chosen WAN even when its probe failed.
+    - **Per-WAN speedtest:** `cortex.speedtest start { wan }` and
+      `cortex-speedtest start/run --wan <iface>` run the test under
+      `mwan3 use <iface>`; the result and history carry `wan`. rpcd validates the
+      name (`cortex.mwan3 valid_iface`), that mwan3 is installed and that the
+      interface exists in mwan3 config; without mwan3 the argument is refused and
+      the default-route path is unchanged. The dashboard speedtest widget passes
+      the selected tab's WAN.
+    - **Gotcha (verified):** under `mwan3 use <wan>` the sockets are bound to the
+      WAN (device/source/fw mark) but `ip route get` still answers from the main
+      table, so a WAN test's recorded `iface`/`gateway`/`src` name the default
+      route, not the WAN; `wan` is the authoritative tag. Left as is (comment
+      dropped to avoid a release bump for a non-behavioural note).
+    - Verified on the main router (r55/r7 installed, config md5s unchanged, ping
+      OK, uptime continuous): dashboard tabs WAN/WANB; WAN tab shows the primary
+      ISP with `100.00%`, WANB tab shows the secondary ISP, `Online 100.00%`, its
+      own IPv4 and `-` IPv6 (no fallback), per-WAN rate and the WANB latency
+      strip; Monthly Data Usage sits under System Uptime and is identical on both
+      tabs; 1280/390 px no overflow; zero console/network errors. A speedtest on
+      WANB completed (~47 down / ~47 up Mbit/s, `wan: "wanb"` in status and
+      history). Host tests: common 52/0, latency 183/0, speedtest 95/1 (the one
+      failure is the pre-existing stale "kernel package ships KMOD" assertion,
+      unrelated). Release manifest not republished.
+
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all
