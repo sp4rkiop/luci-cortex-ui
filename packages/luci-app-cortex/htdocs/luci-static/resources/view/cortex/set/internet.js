@@ -183,12 +183,13 @@ return view.extend({
 			if (!this.ispP) {
 				const names = this.wans().map((x) => x['.name']).flatMap((x) => [ x, `${x}_6`, `${x}6` ]);
 				const ask = () => L.resolveDefault(callIspWans(names), null).then((w) => {
-					if (w) this.ispW = w.wans || {};
+					/* expect unwraps the reply to the wans map itself */
+					if (w) this.ispW = w;
 					this.ispFills.forEach((f) => f());
 					return w;
 				});
 
-				this.ispP = ask().then((w) => Object.values(w?.wans || {}).some((x) => x.pending) ? new Promise((ok) => setTimeout(ok, 12000)).then(ask) : null);
+				this.ispP = ask().then((w) => Object.values(w || {}).some((x) => x.pending) ? new Promise((ok) => setTimeout(ok, 12000)).then(ask) : null);
 			}
 		}
 
