@@ -137,7 +137,9 @@ const Widget = baseclass.extend({
 		this.st = { state: 'start', phase: 'start', live: {} };
 		this.enter(false);
 
-		return callStart(undefined, this.o.wan?.() || null).then((r) => {
+		/* '' not null: ubus rejects null for the declared string arg, which
+		   is why a test never started on a router without mwan3 */
+		return callStart(undefined, this.o.wan?.() || '').then((r) => {
 			if (!r?.ok && r?.error != 'running')
 				this.st = { state: 'failed', error: r?.error || _('Could not start the test.') };
 
