@@ -803,6 +803,44 @@ users lose nothing. Easy to reverse.
       `wan: "wanb"` in status and history). Host tests: common 52/0, latency 183/0,
       speedtest 95/1 (the one failure is the pre-existing stale "kernel package
       ships KMOD" assertion, unrelated). Release manifest not republished.
+    - **Real egress per WAN + per-WAN result, ISP label reverted (2026-12-20,
+      commits `3e677d3`/`4a64e07`, luci-app-cortex r57, cortex-speedtest r9).**
+      - The ISP labelling of the speed-test result (r56's `wanTag`/`ispOf`/
+        `ispNameOf`) was reverted at the user's request. Instead the widget keeps
+        the last 50 history records and shows the selected WAN tab's own last
+        result (`lastRec()` filters by `wan`; no selection → overall newest);
+        a tab click calls `speed.setWan()`, and the dashboard also calls it when
+        tabs render. `wan=null` records (scheduled/default-route) only surface
+        on a router without tabs.
+      - A WAN test now records that WAN's own egress: `wan_egress(wan)` reads
+        netifd (`ubus call network.interface.<wan> status` → `l3_device`,
+        `ipv4-address[0]`, the default `route` nexthop) because `ip route get`
+        answers from the main table and named the primary WAN for a wanb test;
+        it returns null for an unknown/absent interface and `cmd_run` falls back
+        to `route(peer)`.
+      - **Gotcha (verified): ucode has no `Array.prototype.filter`** (or `.map`
+        etc. as methods) — `[1,2,3].filter(...)` throws "left-hand side is not a
+        function"; the codebase uses the global `map`/`filter` functions and
+        `for...in` loops. The first r8 build used `.filter` and crashed every
+        `--wan` worker ("the test process stopped unexpectedly"); fixed with a
+        loop.
+      - **Test-suite fix:** the stale "kernel package ships KMOD" assertion
+        (the KernelPackage was dropped earlier, the assertion kept) made test.uc
+        exit 1, and `run.sh`'s `set -ef` aborted before the CLI section — the
+        end-to-end CLI runs never executed. Dropped the assertion and the dead
+        `$(eval $(call KernelPackage,...))` Makefile line; added a `--wan`
+        regression guard (t3: no ubus on the host → falls back to the route
+        lookup, records the WAN). Suite now runs whole: 95/0 plus the CLI runs.
+      - Verified on the main router (r57/r9, config md5s unchanged, ping OK,
+        uptime continuous): a WANB speedtest completed and recorded that WAN's
+        own egress — its netifd device, source address and gateway (before the
+        fix the same test recorded the primary WAN's path). The Settings ›
+        Internet history Path column shows the WAN's device and gateway, and
+        the info line "last time out through …" matches; older pre-fix rows
+        keep their recorded path. Dashboard tooltip per tab: WAN shows WAN's
+        own last test (~1 h ago), WANB shows WANB's last (minutes ago); the
+        two differ, no ISP name, no DOM garbage; 1280/390 px no overflow; zero
+        console/network errors. Release manifest not republished.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
