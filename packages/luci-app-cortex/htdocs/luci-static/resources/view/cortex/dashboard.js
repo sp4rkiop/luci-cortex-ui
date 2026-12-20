@@ -1049,27 +1049,29 @@ return view.extend({
 			};
 
 			return E('div', { 'class': 'u-wpanel' }, [
-				cui.section(null, E('div', { 'class': `u-wlist${this.creorder ? ' on' : ''}` }, list.map((k) => E('div', { 'class': 'u-wpick', 'data-k': k }, [
-					this.creorder ? E('button', { 'type': 'button', 'class': 'u-wgrip', 'aria-label': _('Move %s (arrow keys)').format(CARDS[k]),
-						'pointerdown': drag,
-						'keydown': (ev) => { if (/^Arrow(Up|Down)$/.test(ev.key)) { ev.preventDefault(); move(k, ev.key == 'ArrowUp' ? -1 : 1); } } }) : '',
-					E('label', { 'class': 'u-check' }, [
-						E('input', { 'type': 'checkbox', 'checked': off.indexOf(k) < 0 ? '' : null,
-							'change': (ev) => {
-								const o = off.slice();
+				cui.section(null, [
+					E('div', { 'class': `u-wlist${this.creorder ? ' on' : ''}` }, list.map((k) => E('div', { 'class': 'u-wpick', 'data-k': k }, [
+						this.creorder ? E('button', { 'type': 'button', 'class': 'u-wgrip', 'aria-label': _('Move %s (arrow keys)').format(CARDS[k]),
+							'pointerdown': drag,
+							'keydown': (ev) => { if (/^Arrow(Up|Down)$/.test(ev.key)) { ev.preventDefault(); move(k, ev.key == 'ArrowUp' ? -1 : 1); } } }) : '',
+						E('label', { 'class': 'u-check' }, [
+							E('input', { 'type': 'checkbox', 'checked': off.indexOf(k) < 0 ? '' : null,
+								'change': (ev) => {
+									const o = off.slice();
 
-								if (ev.target.checked) {
-									const i = o.indexOf(k);
-									if (i >= 0) o.splice(i, 1);
-								}
-								else
-									o.push(k);
-								save(order, o);
-							} }),
-						E('span', {}, [ CARDS[k] ]) ])
-				])))),
-				E('button', { 'type': 'button', 'class': 'u-link u-wreorder', 'click': () => { this.creorder = !this.creorder; panel.draw(); } },
-					[ this.creorder ? _('Done') : _('Reorder') ]),
+									if (ev.target.checked) {
+										const i = o.indexOf(k);
+										if (i >= 0) o.splice(i, 1);
+									}
+									else
+										o.push(k);
+									save(order, o);
+								} }),
+							E('span', {}, [ CARDS[k] ]) ])
+					]))),
+					E('button', { 'type': 'button', 'class': 'u-link u-wreorder', 'click': () => { this.creorder = !this.creorder; panel.draw(); } },
+						[ this.creorder ? _('Done') : _('Reorder') ])
+				]),
 				cui.note(_('Choices are kept in this browser.')),
 				E('div', { 'class': 'u-wfoot' }, [ E('button', { 'type': 'button', 'class': 'u-link u-wrestore',
 					'disabled': !st.order && !st.off ? '' : null,
