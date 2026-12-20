@@ -84,15 +84,24 @@ jobs:
       - name: Build the packages
         run: |
           cd openwrt
-          for p in luci-theme-cortex luci-app-cortex cortex-speedtest \
+          # luci-app-cortex's depends chain includes luci-proto-wireguard ->
+          # kmod-wireguard -> the kernel package, which cannot build without a
+          # full kernel build. The app itself has no kernel-side compile, so
+          # build its non-kernel deps via the other packages (and luci-lib-uqr),
+          # then skip deps for the app.
+          for p in luci-theme-cortex luci-lib-uqr cortex-speedtest \
                    cortex-latency cortex-clientid cortex-common cortex-chanai; do
             make "package/$p/compile" V=s
           done
+          make package/luci-app-cortex/compile NO_DEPS=1 V=s
 
       - name: Collect apks
         run: |
           mkdir -p apks
-          find openwrt/bin -name '*.apk' -exec cp {} apks/ \;
+          for p in luci-theme-cortex luci-app-cortex cortex-common \
+                   cortex-speedtest cortex-latency cortex-clientid cortex-chanai; do
+            find openwrt/bin -name "$p-[0-9]*.apk" -exec cp {} apks/ \;
+          done
           cp supported.txt apks/
           ls -lh apks/
 
