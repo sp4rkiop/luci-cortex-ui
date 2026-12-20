@@ -185,7 +185,9 @@ return view.extend({
 			E('a', { 'class': 'u-ssl', 'href': L.url('admin/settings/internet'), 'data-tip': names.join(', ') }, [ cui.icon('lock') ]), t ]);
 	},
 
-	render([ , snap, periods, interval, chanai, lat, protos, sqm, isp, devIcons, certs, , router, mw ]) {
+	/* chanaiSt: the render arg, not the module — a parameter named chanai would
+	   shadow the require binding and break the poll below */
+	render([ , snap, periods, interval, chanaiSt, lat, protos, sqm, isp, devIcons, certs, , router, mw ]) {
 		this.certs = certs || [];
 		this.snap = snap;
 		this.router = router;
@@ -194,7 +196,7 @@ return view.extend({
 		this.devIcons = devIcons;
 		this.haveSqm = sqm != null;
 		this.snapAt = Date.now();
-		this.chanai = chanai;
+		this.chanai = chanaiSt;
 		this.latSt = lat;
 		this.monthly = /^\d+$/.test(String(interval || '')) && +interval > 0;
 		this.periodStart = dashw.period(periods, interval);
