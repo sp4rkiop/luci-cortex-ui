@@ -23,7 +23,7 @@
  * Licensed to the public under the Apache License 2.0.
  */
 
-const callStart = rpc.declare({ object: 'cortex.speedtest', method: 'start', params: [ 'server' ], expect: { '': {} } });
+const callStart = rpc.declare({ object: 'cortex.speedtest', method: 'start', params: [ 'server', 'wan' ], expect: { '': {} } });
 const callStatus = rpc.declare({ object: 'cortex.speedtest', method: 'status', expect: { '': {} } });
 const callCancel = rpc.declare({ object: 'cortex.speedtest', method: 'cancel', expect: { '': {} } });
 const callHistory = rpc.declare({ object: 'cortex.speedtest', method: 'history', params: [ 'limit' ], expect: { 'results': [] } });
@@ -69,7 +69,7 @@ function path(r) {
 }
 
 const Widget = baseclass.extend({
-	/* o: { onMode(testing) } */
+	/* o: { onMode(testing), onLive(st), wan(): the mwan3 WAN name to test on, or null } */
 	__init__(o) {
 		this.o = o || {};
 		this.testing = false;
@@ -116,7 +116,7 @@ const Widget = baseclass.extend({
 		this.st = { state: 'start', phase: 'start', live: {} };
 		this.enter(false);
 
-		return callStart().then((r) => {
+		return callStart(undefined, this.o.wan?.() || null).then((r) => {
 			if (!r?.ok && r?.error != 'running')
 				this.st = { state: 'failed', error: r?.error || _('Could not start the test.') };
 
@@ -199,11 +199,14 @@ const Widget = baseclass.extend({
 
 		if (this.testing) {
 			const prov = st.server ? (st.server.sponsor && st.server.name ? _('%s to %s').format(st.server.sponsor, st.server.name) : server(st.server)) : null;
+			const wan = st.wan || this.o.wan?.() || null;
+			const where = wan ? data.netLabel(wan) : null;
 
 			this.o.onLive?.(st);
 			dom.content(this.info, st.state == 'failed' ? [ E('span', { 'class': 'u-bad' }, [ _('Speed Test Failed') ]), st.error ? ` · ${st.error}` : '' ] :
 				st.state == 'cancelled' ? [ _('Cancelled') ] :
-				prov ? [ _('Speed Test Provider: %s').format(prov) ] : [ `${PHASE[st.phase] || PHASE.start}…` ]);
+				prov ? [ _('Speed Test Provider: %s').format(prov) + (where ? ` · ${where}` : '') ] :
+					[ `${PHASE[st.phase] || PHASE.start}…${where ? ` · ${where}` : ''}` ]);
 		}
 
 		dom.content(this.button, run ? [ data.icon('x'), _('Cancel') ] : this.testing ? [ _('Close') ] : [ data.icon('gauge'), _('ISP Speed Test') ]);

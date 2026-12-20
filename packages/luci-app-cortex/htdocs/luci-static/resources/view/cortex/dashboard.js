@@ -42,6 +42,8 @@ const callHealth = rpc.declare({ object: 'cortex.health', method: 'status', expe
 const callRouter = rpc.declare({ object: 'cortex.health', method: 'router', expect: { '': {} } });
 /* SSL certificates of the Dynamic DNS names (Settings › Internet) */
 const callCerts = rpc.declare({ object: 'cortex.wan', method: 'certs', expect: { certs: [] } });
+/* the other WANs' ISPs (cortex.isp wans); expect unwraps to the wans map */
+const callIspWans = rpc.declare({ object: 'cortex.isp', method: 'wans', params: [ 'interfaces' ], expect: { wans: {} } });
 /* the console-column cards, in default order (the Dashboard Cards panel) */
 const CARDS = {
 	internet: _('Internet'),
@@ -54,6 +56,32 @@ const CARDS = {
 const LIVE = 500, STREAM = 250, SPAN = 20000;
 /* Internet uptime at least this share of latency probes answered (percent) is healthy */
 const HEALTHY_PCT = 99;
+
+/*
+ * Reachability from latency history lists (one per target): per 5-minute
+ * bucket the best target's probes answered / sent, summed. -> percent or null.
+ */
+function availPct(lists) {
+	const best = {};
+
+	(lists || []).forEach((r) => (r?.points || []).forEach((p) => {
+		const sent = +p[5] || 0, lost = +p[6] || 0;
+
+		if (!sent || lost > sent)
+			return;
+
+		const cur = best[p[0]];
+
+		if (!cur || lost * cur.sent < cur.lost * sent)
+			best[p[0]] = { sent, lost };
+	}));
+
+	const v = Object.values(best);
+	const sent = v.reduce((a, b) => a + b.sent, 0);
+	const lost = v.reduce((a, b) => a + b.lost, 0);
+
+	return sent ? 100 * (1 - lost / sent) : null;
+}
 
 function chartEmpty(title, text) {
 	return E('div', { 'class': 'u-cgrid' }, [
@@ -186,6 +214,11 @@ return view.extend({
 		this.liveEl = E('span', { 'class': 'u-live' }, [ '-' ]);
 		this.uptimeEl = E('span', {}, [ upLong(snap.info?.uptime) ]);
 		this.ispEl = E('span', {}, [ '' ]);
+		/* multi-WAN: the selected WAN tab, its uptime % and live rate */
+		this.wanSel = null;
+		this.wanPctEl = E('span', {}, [ '' ]);
+		this.wanRate = {};
+		this.ispW = {};
 		this.console = E('div', { 'class': 'u-dcol' });
 		this.hwBody = E('div');
 		this.hwCard = E('section', { 'class': 'u-box u-console' }, [
@@ -198,8 +231,9 @@ return view.extend({
 			this.mwBody
 		]);
 
-		/* a speed test borrows the throughput row and its sparkline */
-		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; } });
+		/* a speed test borrows the throughput row and its sparkline; on a
+		   multi-WAN router it runs on the selected WAN tab */
+		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; }, wan: () => this.wanSel });
 		this.speed.load();
 		this.chartBody = E('div', { 'class': 'u-chart-box' });
 		this.healthEl = E('div', { 'class': 'u-dhealth-box', 'hidden': '' });
@@ -309,6 +343,7 @@ return view.extend({
 			}
 			this.mw = mw;
 			this.drawMultiWan();
+			this.pollWanRates();
 		}), 5);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
@@ -583,11 +618,36 @@ return view.extend({
 		return true;
 	},
 
-	/* latency history of the enabled targets (cortex-latency keeps 24 h) */
-	latHist(range) {
+	/* latency history of the enabled targets (cortex-latency keeps 24 h);
+	   wan: an mwan3 WAN name, or null/'' for the default route */
+	latHist(range, wan) {
 		const ts = (this.latSt?.targets || []).filter((t) => t.enabled).slice(0, 3);
 
-		return Promise.all(ts.map((t) => L.resolveDefault(latency.history(t.id, range), null)));
+		return Promise.all(ts.map((t) => L.resolveDefault(latency.history(t.id, range, wan), null)));
+	},
+
+	/* the selected WAN tab when the console shows tabs: { name, up, w }, else null */
+	selInfo() {
+		const mw = this.mw;
+		const conns = mw?.configured ? mw.conns.filter((w) => w.enabled) : [];
+
+		if (conns.length < 2)
+			return null;
+
+		const ui = this.snap?.uplink?.iface;
+		const isUp = (n) => !!ui && (n == ui.interface || `${n}_6` == ui.interface);
+		const w = conns.filter((x) => x.name == this.wanSel)[0];
+
+		return w ? { name: w.name, up: isUp(w.name), w } : null;
+	},
+
+	/* paint an uptime percentage into an element (green / amber / blank) */
+	fillPct(el, pct) {
+		el.className = pct == null ? '' : pct >= HEALTHY_PCT ? 'u-dok' : 'u-dwarn';
+		el.dataset.tip = pct == null ? '' : _('Share of latency probes answered over the last 24 hours or since the last reboot');
+		dom.content(el, pct == null ? '' : `${pct.toFixed(2)}%`);
+
+		return pct;
 	},
 
 	/* latency points into the chart's buckets: [avg, min, max, loss%] or null;
@@ -647,35 +707,17 @@ return view.extend({
 	 * Reachability from the latency probes over the stored history (at most
 	 * 24 h; it is kept in RAM, so it starts again at each boot): per 5-minute
 	 * bucket the best target's probes answered / sent.
-	 * -> { pct } or null; also fills the console row
+	 * -> { pct } for the default route; also fills the console row, and the
+	 * selected WAN's row when a non-uplink WAN tab is selected.
 	 */
 	uptime() {
-		return this.latHist('24h').then((lists) => {
-			const best = {};
+		const jobs = [ this.latHist('24h').then((lists) => this.fillPct(this.ispEl, availPct(lists))) ];
+		const sel = this.selInfo();
 
-			lists.forEach((r) => (r?.points || []).forEach((p) => {
-				const sent = +p[5] || 0, lost = +p[6] || 0;
+		if (sel && !sel.up)
+			jobs.push(this.latHist('24h', sel.name).then((lists) => this.fillPct(this.wanPctEl, availPct(lists))));
 
-				if (!sent || lost > sent)
-					return;
-
-				const cur = best[p[0]];
-
-				if (!cur || lost * cur.sent < cur.lost * sent)
-					best[p[0]] = { sent, lost };
-			}));
-
-			const v = Object.values(best);
-			const sent = v.reduce((a, b) => a + b.sent, 0);
-			const lost = v.reduce((a, b) => a + b.lost, 0);
-			const pct = sent ? 100 * (1 - lost / sent) : null;
-
-			this.ispEl.className = pct == null ? '' : pct >= HEALTHY_PCT ? 'u-dok' : 'u-dwarn';
-			this.ispEl.dataset.tip = pct == null ? '' : _('Share of latency probes answered over the last 24 hours or since the last reboot');
-			dom.content(this.ispEl, pct == null ? '' : `${pct.toFixed(2)}%`);
-
-			return pct == null ? null : { pct };
-		});
+		return Promise.all(jobs).then(([ pct ]) => (pct == null ? null : { pct }));
 	},
 
 	/* Top Apps and the Application card: the bandwidth monitor's totals per
@@ -924,6 +966,30 @@ return view.extend({
 				five ? E('span', { 'class': `u-wspeed-w dfs${dfs ? '' : ' na'}`, 'data-tip': dfs ? _('DFS channels in use') : _('DFS channels are not available on this radio') }, [ 'DFS' ]) : '' ]);
 		};
 
+		/* active-WAN tabs (mwan3): the console card follows the selected WAN.
+		   Only with two or more enabled mwan3 connections; a single-WAN or
+		   non-mwan3 router keeps the uplink-only card below. */
+		const mw = this.mw;
+		const conns = mw?.configured ? mw.conns.filter((w) => w.enabled) : [];
+		const tabs = conns.length >= 2;
+		const isUp = (n) => !!ui && (n == ui.interface || `${n}_6` == ui.interface);
+
+		if (tabs) {
+			this.loadWanIsp(conns.map((w) => w.name));
+			if (!conns.some((w) => w.name == this.wanSel))
+				this.wanSel = (conns.filter((w) => isUp(w.name))[0] || conns[0])?.name || null;
+			this.latency.selectWan(this.wanSel);
+		}
+
+		const sel = this.wanSel;
+		const selW = tabs ? conns.filter((w) => w.name == sel)[0] : null;
+		const selIface = selW ? ((s.ifaces || []).filter((i) => i.interface == selW.name)[0] || ui) : ui;
+		const selIp4 = selW ? (selIface?.['ipv4-address'] || [])[0]?.address : ip4;
+		const selIp6 = selW ? this.wanIp6(s, selW.name) : ip6;
+		const selIsp = selW ? ((isUp(selW.name) && isp) || [ selW.name, `${selW.name}_6`, `${selW.name}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0] || null) : isp;
+		const selUp = !selW || isUp(selW.name);
+		this.wanRateEl = selUp ? null : E('span', {}, [ this.rateText(sel) ]);
+
 		/* the console column's cards, in the stored order (Dashboard Cards panel) */
 		const cards = {
 			internet: E('section', { 'class': 'u-box u-console' }, [
@@ -940,23 +1006,39 @@ return view.extend({
 				E('div', {}, cui.kv([
 					[ _('Gateway IP'), (s.lan?.['ipv4-address'] || [])[0]?.address || '-' ],
 					[ _('System Uptime'), this.uptimeEl ],
+					/* whole-router usage, not the selected WAN: it stays here so
+					   it never reads as a per-WAN figure */
+					[ this.monthly ? _('Monthly Data Usage') : since ? _('Data Usage since %s').format(since) : _('Data Usage'),
+						haveNlbw ? E('span', { 'data-tip': _('Traffic to and from outside the local networks in the current bandwidth monitor period (nlbwmon); the whole router, not a single WAN.') }, [ data.fmtBytes(usage) ]) : '-' ],
 					[ `${rel.distribution || 'OpenWrt'} ${rel.version || ''}`.trim(), E('span', { 'data-tip': rel.revision || null }, [ owRev || '-' ]) ]
 				])),
 				E('div', { 'class': 'u-dsep' }),
+				tabs ? E('div', { 'class': 'u-wtabs' }, conns.map((w) => E('button', {
+					'type': 'button', 'class': `u-wtab${w.name == sel ? ' on' : ''}`, 'aria-pressed': String(w.name == sel),
+					'data-tip': w.online ? _('Online') : w.status || null,
+					'click': () => { this.wanSel = w.name; this.draw(); }
+				}, [ data.netLabel(w.name) ]))) : '',
 				E('div', {}, cui.kv([
 					/* the ISP (logo and name) in place of the globe and interface, once known */
-					[ E('a', { 'class': 'u-dwan', 'href': L.url('admin/settings/internet'), 'click': (ev) => { if (ui) { ev.preventDefault(); this.ispPanel(); } },
-						'data-tip': ui && isp ? `${data.netLabel(ui.interface)} · AS${+isp.asn}` : null },
-						ui && isp ? [ this.ispTag(isp) ] : [ cui.icon('globe'), ui ? data.netLabel(ui.interface) : _('Internet') ]),
-						ui ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]) ],
-					[ _('IPv4 Address'), this.addr(ip4, 4) ],
-					[ _('IPv6 Address'), this.addr(ip6, 6, true) ],
-					[ this.monthly ? _('Monthly Data Usage') : since ? _('Data Usage since %s').format(since) : _('Data Usage'),
-						haveNlbw ? E('span', { 'data-tip': _('Traffic to and from outside the local networks in the current bandwidth monitor period (nlbwmon).') }, [ data.fmtBytes(usage) ]) : '-' ],
+					[ E('a', { 'class': 'u-dwan', 'href': L.url('admin/settings/internet'), 'click': (ev) => { if (selIface) { ev.preventDefault(); this.ispPanel(); } },
+						'data-tip': selIface && selIsp ? `${data.netLabel(selIface.interface)} · AS${+selIsp.asn}` : null },
+						selIface && selIsp ? [ this.ispTag(selIsp) ] : [ cui.icon('globe'), selIface ? data.netLabel(selIface.interface) : _('Internet') ]),
+						selUp ? (selIface ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]))
+							: E('span', { 'class': 'u-mw-v' }, [
+								data.chip(selW.online ? _('Online')
+									: selW.status == 'connecting' || selW.status == 'disconnecting' ? _('Connecting') : _('Offline'),
+									selW.online ? 'ok' : selW.status == 'connecting' || selW.status == 'disconnecting' ? 'warn' : 'bad'),
+								mw.isPrimary(selW.name) ? data.chip(_('Primary'), 'info') : '',
+								mw.isActive(selW.name) ? data.chip(_('Active'), 'ok') : '',
+								this.wanPctEl
+							]) ],
+					[ _('IPv4 Address'), this.addr(selIp4, 4) ],
+					[ _('IPv6 Address'), this.addr(selIp6, 6, true) ],
 					this.testing ? [ _('Speed Test'), this.speed.values ] :
-						[ _('Throughput'), E('span', { 'data-tip': this.dev ? _('Live, from the hardware counters of %s (%s)').format(this.dev.name, this.dev.label) : null }, [ this.liveEl ]) ]
+						selUp ? [ _('Throughput'), E('span', { 'data-tip': this.dev ? _('Live, from the hardware counters of %s (%s)').format(this.dev.name, this.dev.label) : null }, [ this.liveEl ]) ]
+							: [ _('Throughput'), this.wanRateEl ]
 				])),
-				this.dev || this.testing ? this.sparkEl : '',
+				(this.dev || this.testing) ? this.sparkEl : '',
 				this.testing ? this.speed.info : '',
 				this.latency.bar,
 				this.speed.node
@@ -1120,6 +1202,78 @@ return view.extend({
 		]);
 	},
 
+	/* live rates for the WANs the console tabs show besides the uplink */
+	pollWanRates() {
+		const up = this.snap?.uplink?.iface?.interface;
+		const conns = (this.mw?.configured ? this.mw.conns.filter((w) => w.enabled) : [])
+			.filter((w) => up && w.name != up && `${w.name}_6` != up);
+		const devs = conns.map((w) => {
+			const i = (this.snap?.ifaces || []).filter((x) => x.interface == w.name)[0];
+
+			return i?.l3_device || i?.device || null;
+		});
+
+		if (!devs.some(Boolean))
+			return;
+
+		Promise.all(devs.map((d) => d ? data.devStatus(d) : null)).then((all) => {
+			const now = Date.now(), prev = this.wanPrev || {};
+
+			conns.forEach((w, i) => {
+				const d = devs[i], st = all[i], rx = st?.statistics?.rx_bytes, tx = st?.statistics?.tx_bytes;
+
+				if (!d || rx == null || tx == null)
+					return;
+
+				const p = prev[d];
+
+				if (p && now > p.t)
+					this.wanRate[w.name] = [ Math.max(0, (rx - p.rx) / ((now - p.t) / 1000)), Math.max(0, (tx - p.tx) / ((now - p.t) / 1000)) ];
+
+				prev[d] = { t: now, rx, tx };
+			});
+
+			this.wanPrev = prev;
+
+			if (this.wanRateEl && this.wanSel)
+				dom.content(this.wanRateEl, this.rateText(this.wanSel));
+		});
+	},
+
+	rateText(n) {
+		const r = this.wanRate?.[n];
+
+		return r ? [ E('span', { 'class': 'u-down' }, [ `↓ ${data.fmtRate(r[0])}` ]), ' ',
+			E('span', { 'class': 'u-up' }, [ `↑ ${data.fmtRate(r[1])}` ]) ] : '-';
+	},
+
+	/* the other WANs' ISP names: once per WAN set, asked again while a lookup runs */
+	loadWanIsp(names) {
+		const key = names.join(',');
+
+		if (key == this.ispWKey)
+			return;
+		this.ispWKey = key;
+		this.ispW = {};
+
+		if (!names.length)
+			return;
+
+		const ask = () => L.resolveDefault(callIspWans(names), null).then((w) => {
+			/* expect unwraps the reply to the wans map itself */
+			if (w)
+				this.ispW = w;
+			this.draw();
+
+			return w;
+		});
+
+		ask().then((w) => {
+			if (Object.values(w || {}).some((x) => x.pending))
+				window.setTimeout(ask, 12000);
+		});
+	},
+
 	/* Router health card in the console column: CPU and memory with
 	   sparklines, then connection tracking, flash storage and RAM disk bars */
 	drawRouterHealth() {
@@ -1191,39 +1345,62 @@ return view.extend({
 	},
 
 	/*
-	 * The uplink's side panel: Wired Connectivity Details (status,
-	 * provider, interface, port, addresses), Connection (throughput,
-	 * latency, loss, uptime), Physical & Link Details (the Ethernet link),
-	 * SLA Monitor (the latency targets: latency and availability over 24 h)
-	 * and Capacity (Smart Queues' rates). Everything comes from what the
-	 * router measures; nothing is estimated.
+	 * A non-uplink WAN's global IPv6: only its own interface and its _6/6
+	 * companion. No delegated-prefix fallback — that address belongs to the
+	 * uplink, and showing it under another WAN is the old WANB bug.
+	 */
+	wanIp6(s, name) {
+		const all = s.ifaces || [];
+		const g = (i) => (i?.['ipv6-address'] || []).map((a) => a.address).filter((a) => !data.isLinkLocal(a) && !data.isULA(a))[0];
+		const iface = all.filter((i) => i.interface == name)[0];
+		const six = all.filter((i) => i.interface == `${name}_6` || i.interface == `${name}6`);
+
+		return g(iface) || six.map(g).filter(Boolean)[0] || null;
+	},
+
+	/*
+	 * The uplink's (or a selected WAN tab's) side panel: Wired Connectivity
+	 * Details (status, provider, interface, port, addresses), Connection
+	 * (throughput, latency, loss, uptime), Physical & Link Details (the
+	 * Ethernet link), SLA Monitor (the latency targets: latency and
+	 * availability over 24 h) and Capacity (Smart Queues' rates). Everything
+	 * comes from what the router measures; nothing is estimated.
 	 */
 	ispPanel() {
 		const s = this.snap;
-		const ui = s.uplink?.iface;
+		const sel = this.selInfo();
+		const selUp = !sel || sel.up;
+		const base = s.uplink?.iface;
+		const ui = sel && !sel.up ? ((s.ifaces || []).filter((i) => i.interface == sel.name)[0] || base) : base;
 
 		if (!ui)
 			return;
 
 		/* a WiFi uplink: the station's link to the network it joined */
-		const sta = s.uplink.kind == 'wifi' ? s.uplink.wifi : null;
-		const isp = this.isp?.enabled && this.isp.name ? this.isp : null;
+		const sta = selUp && s.uplink.kind == 'wifi' ? s.uplink.wifi : null;
+		const isp = selUp ? (this.isp?.enabled && this.isp.name ? this.isp : null)
+			: [ sel.name, `${sel.name}_6`, `${sel.name}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0] || null;
 		const title = `${isp?.name || _('Internet')} (${data.netLabel(ui.interface)})`;
 		const body = E('div', {}, [ cui.section(null, [ E('span', { 'class': 'u-muted' }, [ _('Loading…') ]) ]) ]);
 		const dev = s.devices?.[ui.l3_device || ui.device] || {};
 		const lower = s.devices?.[ui.device] || {};
 		const ok = (t) => E('span', { 'class': 'u-dok' }, [ t ]);
 		const warn = (t) => E('span', { 'class': 'u-dwarn' }, [ t ]);
-		const ip6 = this.uplinkIp6(s, ui);
+		const ip6 = selUp ? this.uplinkIp6(s, ui) : this.wanIp6(s, sel.name);
 		const ms = (v) => v == null ? '-' : `${Math.round(v)} ms`;
+		const rate = selUp ? this.live : this.wanRate[sel.name];
 
 		this.wpanel?.close();
 		this.lpanel?.close();
 		this.ipanel ??= new cui.Panel({});
 		this.ipanel.open(title, [ { id: 'isp', icon: 'binoculars', label: _('Overview'), render: () => body } ], 'isp');
 
-		this.latHist('24h').then((hist) => {
-			const targets = (this.latSt?.targets || []).filter((t) => t.enabled);
+		this.latHist('24h', sel && !sel.up ? sel.name : null).then((hist) => {
+			/* a selected non-uplink WAN: its own per-WAN probe values, never
+			   the default route's */
+			const wst = sel && !sel.up ? (this.latSt?.wans || []).filter((x) => x.name == sel.name)[0] : null;
+			const cfg = (this.latSt?.targets || []).filter((t) => t.enabled);
+			const targets = wst ? cfg.map((t) => Object.assign({}, t, wst.targets?.[t.id] || { current: null, loss: null, method: t.method, probe: t.probe })) : cfg;
 			/* per target: share of probes answered in the stored history */
 			const avail = targets.map((t, i) => {
 				let sent = 0, lost = 0;
@@ -1253,7 +1430,7 @@ return view.extend({
 					[ _('IPv6 Address'), this.addr(ip6, 6, true) ]
 				])),
 				cui.section(_('Connection'), cui.kv([
-					[ _('Throughput'), this.live ? E('span', {}, [ E('span', { 'class': 'u-down' }, [ '↓ ', data.fmtRate(this.live[0]) ]), '  ', E('span', { 'class': 'u-up' }, [ '↑ ', data.fmtRate(this.live[1]) ]) ]) : '-' ],
+					[ _('Throughput'), rate ? E('span', {}, [ E('span', { 'class': 'u-down' }, [ '↓ ', data.fmtRate(rate[0]) ]), '  ', E('span', { 'class': 'u-up' }, [ '↑ ', data.fmtRate(rate[1]) ]) ]) : '-' ],
 					[ _('Latency'), ms(lat) ],
 					[ _('Packet Loss'), lossNow == null ? '-' : `${+lossNow.toFixed(1)}%` ],
 					[ _('Internet Uptime'), uptime24 == null ? '-' : `${+uptime24.toFixed(2)}%` ],

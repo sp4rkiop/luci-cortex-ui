@@ -389,14 +389,29 @@ const Widget = baseclass.extend({
 		if (!all.length)
 			return null;
 
-		const ok = this.okWans();
-
-		if (this.wan && ok.some((w) => w.name == this.wan))
+		/* a WAN chosen elsewhere (the dashboard's tabs) stays selected even
+		   when its probe failed: its own values are shown, never the
+		   default route's */
+		if (this.wan && all.some((w) => w.name == this.wan))
 			return this.wan;
 
+		const ok = this.okWans();
 		const pick = ok.find((w) => w.active) || ok[0] || all.find((w) => w.active) || all[0];
 
 		return pick.name;
+	},
+
+	/* choose a WAN from outside (the dashboard's tabs); no stored choice */
+	selectWan(name) {
+		if (this.wan == (name || null))
+			return;
+
+		this.wan = name || null;
+		this.hist = {};
+		this.draw();
+
+		if (this.range == '24h')
+			this.loadHist().then(() => this.draw());
 	},
 
 	/* the enabled targets with the selected WAN's data; the default route
@@ -422,7 +437,7 @@ const Widget = baseclass.extend({
 	},
 
 	drawWanSel() {
-		const ws = this.okWans();
+		const ws = this.allWans();
 		const show = ws.length > 1;
 
 		this.wanSel.hidden = !show;
@@ -435,7 +450,7 @@ const Widget = baseclass.extend({
 		const cur = this.activeWan();
 
 		dom.content(this.wanSel, ws.map((w) => E('option', { 'value': w.name, 'selected': w.name == cur ? '' : null },
-			[ `${data.netLabel(w.name)}${w.active ? ` (${_('Active')})` : ''}` ])));
+			[ `${data.netLabel(w.name)}${w.active ? ` (${_('Active')})` : ''}${w.error ? ` (${_('No answer')})` : ''}` ])));
 
 		this.wanSel.value = cur;
 		this.wanSel.setAttribute('aria-label', _('WAN for latency probes'));
@@ -499,7 +514,8 @@ const Widget = baseclass.extend({
 			if (!force && h && h.host == t.host && h.wan == wan && Date.now() - h.at < 300000)
 				return null;
 
-			return callHistory(t.id, '24h', wan || null).then((r) => {
+			/* '' is the default route: the router's wan argument is a string */
+			return callHistory(t.id, '24h', wan).then((r) => {
 				this.hist[t.id] = { host: t.host, wan, at: Date.now(), points: r?.points || [] };
 			}).catch(() => {});
 		}));
@@ -696,8 +712,8 @@ const Widget = baseclass.extend({
 return baseclass.extend({
 	widget: (o) => new Widget(o),
 	status: () => callStatus().then((s) => Array.isArray(s?.targets) ? learn(s) : null).catch(() => null),
-	/* a target's history (raw: the caller handles errors) */
-	history: (target, range, wan) => callHistory(target, range, wan || null),
+	/* a target's history (raw: the caller handles errors); '' is the default route */
+	history: (target, range, wan) => callHistory(target, range, wan || ''),
 	/* level(t) -> good, fair, poor or none; label(level) -> its word */
 	fmt: { ms, pct, level, label: (l) => LEVEL[l] },
 	/* the grades in ms: good up to GOOD, fair up to FAIR */
