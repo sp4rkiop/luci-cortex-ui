@@ -841,6 +841,32 @@ users lose nothing. Easy to reverse.
         own last test (~1 h ago), WANB shows WANB's last (minutes ago); the
         two differ, no ISP name, no DOM garbage; 1280/390 px no overflow; zero
         console/network errors. Release manifest not republished.
+    - **Lab-router install + two bug fixes (2026-12-20, commits `fcb7cd5`/`78f094e`,
+      luci-app-cortex r58/r59).** The lab router (25.12.6, aarch64, ucode
+      2026.07.09, **no mwan3**) was on app r49 / speedtest r6 / latency r5 /
+      common r2; upgraded to r59 / r9 / r7 / r4 (theme r11, clientid r8, chanai
+      r5 already matched). Config md5s unchanged, 192 packages, all cortex
+      modules + rpcd objects compile, 9 ubus objects, services run.
+      - **Speed test never started without mwan3 (r58, verified).** With no
+        mwan3 the dashboard has no WAN selection, so the widget called
+        `cortex.speedtest start` with `wan: null` — ubus rejects null for the
+        declared string arg ("Invalid argument"), the test never started, and the
+        button sat at "Starting…" (or, once the poll picked up the previous done
+        status, showed the old result as the running test). Prod never showed it
+        because `wanSel` is always a tab name there. Fix: send `''` (rpcd already
+        treats an empty wan as "no WAN") — the same fix the latency history call
+        got. Lab: the button now runs a full test and the tooltip shows the new
+        result; zero console errors.
+      - **Dashboard poll threw every tick (r59, verified).** `render()` named its
+        fifth argument `chanai`, shadowing the `'require cortex.chanai as
+        chanai'` binding for the whole render body, so the 30 s data poll called
+        `.status()` on the chanai *status data object* instead of the module —
+        "chanai.status is not a function" on every tick, on routers where
+        Channel AI is installed and the channels widget is in the layout (the lab;
+        prod's condition was false, so it never threw). Renamed the argument to
+        `chanaiSt`; the poll refreshes the snapshot again. Lab: zero exceptions
+        past the 30 s tick, console card renders, no overflow. Release manifest
+        not republished.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
