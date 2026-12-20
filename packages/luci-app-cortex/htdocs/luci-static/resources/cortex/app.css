@@ -920,13 +920,11 @@ button.u-link.u-wrestore[disabled] { color: var(--u-t4); }
 .u-gp-t { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; background: var(--u-tint-2); color: var(--u-t2); font-size: 12px; font-weight: 600; }
 .u-gp-t.u-gp-on { background: var(--u-green); color: #fff; }
 .u-gp-t.u-gp-w { background: var(--u-blue); color: #fff; }
-.u-gp-t.up { outline: 2px solid var(--u-blue); outline-offset: 2px; }
 .u-gp-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: 6px; color: var(--u-t3); font-size: 11px; }
 .u-gp-l { display: inline-flex; align-items: center; gap: 5px; }
 .u-gp-l::before { content: ''; width: 8px; height: 8px; border-radius: 2px; background: var(--u-tint-2); }
 .u-gp-l.u-gp-on::before { background: var(--u-green); }
 .u-gp-l.u-gp-w::before { background: var(--u-blue); }
-.u-gp-l.up::before { content: '^'; width: auto; height: auto; border-radius: 0; background: none; }
 .u-gp-cell { display: inline-flex; align-items: center; gap: 8px; }
 .u-gp-dot { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--u-tint-2); }
 .u-gp-dot.u-gp-on { background: var(--u-green); }

@@ -16,11 +16,9 @@
 .u-dash .u-console .u-chain-l { flex: 1 1 auto; margin: 0 4px; border-top-color: var(--u-blue); }
 .u-dash .u-console .u-chain-i .cx-icon { width: 18px; height: 18px; color: var(--u-blue); }
 .u-dash .u-console .u-kv { min-height: 28px; }
-.u-mw-v { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
-/* active-WAN tabs in the console card */
-.u-wtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-.u-wtab { padding: 4px 12px; border: 0; border-radius: 999px; background: var(--u-tint-2); color: var(--u-t2); font-size: 12px; line-height: 16px; cursor: pointer; }
-.u-wtab.on { background: var(--u-blue); color: #fff; }
+.u-mw-v { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+/* the console column's two links, side by side */
+.u-dacts { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .u-dash .u-console .u-kv > :first-child { color: var(--u-t1); }
 .u-dash .u-console .u-kv > :last-child { color: var(--u-t2); white-space: nowrap; }
 .u-dsep { margin: 6px 0; border-top: 1px solid var(--u-div); }

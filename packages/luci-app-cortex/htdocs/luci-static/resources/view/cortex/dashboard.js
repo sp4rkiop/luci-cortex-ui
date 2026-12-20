@@ -42,8 +42,14 @@ const callHealth = rpc.declare({ object: 'cortex.health', method: 'status', expe
 const callRouter = rpc.declare({ object: 'cortex.health', method: 'router', expect: { '': {} } });
 /* SSL certificates of the Dynamic DNS names (Settings › Internet) */
 const callCerts = rpc.declare({ object: 'cortex.wan', method: 'certs', expect: { certs: [] } });
-/* the other WANs' ISP names and logos (Settings › Internet's WAN rows) */
-const callIspWans = rpc.declare({ object: 'cortex.isp', method: 'wans', params: [ 'interfaces' ], expect: { wans: {} } });
+/* the console-column cards, in default order (the Dashboard Cards panel) */
+const CARDS = {
+	internet: _('Internet'),
+	health: _('Router health'),
+	mwan: _('Multi-WAN'),
+	wifi: _('Default WiFi Speeds'),
+	qos: _('Traffic Prioritization')
+};
 /* STREAM: cortex-live's period until its first sample names it (older routers do not) */
 const LIVE = 500, STREAM = 250, SPAN = 20000;
 /* Internet uptime at least this share of latency probes answered (percent) is healthy */
@@ -186,6 +192,11 @@ return view.extend({
 			E('div', { 'class': 'u-hw-h' }, [ _('Router health') ]),
 			this.hwBody
 		]);
+		this.mwBody = E('div');
+		this.mwCard = E('section', { 'class': 'u-box u-console', 'hidden': '' }, [
+			E('div', { 'class': 'u-hw-h' }, [ _('Multi-WAN') ]),
+			this.mwBody
+		]);
 
 		/* a speed test borrows the throughput row and its sparkline */
 		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; } });
@@ -297,7 +308,7 @@ return view.extend({
 				this.drawRouterHealth();
 			}
 			this.mw = mw;
-			this.pollWanRates();
+			this.drawMultiWan();
 		}), 5);
 		data.poll(() => Promise.all([ latency.status(), data.isp(this.isp) ]).then(([ l, isp ]) => {
 			this.isp = isp;
@@ -906,27 +917,9 @@ return view.extend({
 				five ? E('span', { 'class': `u-wspeed-w dfs${dfs ? '' : ' na'}`, 'data-tip': dfs ? _('DFS channels in use') : _('DFS channels are not available on this radio') }, [ 'DFS' ]) : '' ]);
 		};
 
-		/* active-WAN tabs (mwan3): the console card follows the selected WAN */
-		const mw = this.mw;
-		const conns = mw?.configured ? mw.conns.filter((w) => w.enabled) : [];
-		const tabs = conns.length >= 2;
-		const isUp = (n) => !!ui && (n == ui.interface || `${n}_6` == ui.interface);
-
-		if (tabs)
-			this.loadWanIsp(conns.map((w) => w.name));
-		if (!conns.some((w) => w.name == this.wanSel))
-			this.wanSel = (conns.filter((w) => isUp(w.name))[0] || conns[0])?.name || null;
-		const sel = this.wanSel;
-		const selW = tabs ? conns.filter((w) => w.name == sel)[0] : null;
-		const selIface = selW ? ((this.snap?.ifaces || []).filter((i) => i.interface == selW.name)[0] || ui) : ui;
-		const selIp4 = selW ? (selIface?.['ipv4-address'] || [])[0]?.address : ip4;
-		const selIp6 = selW ? this.uplinkIp6(s, selIface) : ip6;
-		const selIsp = selW ? ((isUp(selW.name) && isp) || [ selW.name, `${selW.name}_6`, `${selW.name}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0] || null) : isp;
-		const selUp = !selW || isUp(selW.name);
-		this.wanRateEl = selUp ? null : E('span', {}, [ this.rateText(sel) ]);
-
-		dom.content(this.console, [
-			E('section', { 'class': 'u-box u-console' }, [
+		/* the console column's cards, in the stored order (Dashboard Cards panel) */
+		const cards = {
+			internet: E('section', { 'class': 'u-box u-console' }, [
 				E('div', { 'class': 'u-dident' }, [ cui.glyph('gateway'), E('strong', {}, [ b.model || b.hostname || '?' ]) ]),
 				E('div', { 'class': 'u-chain' }, [
 					chainItem('router', 1, _('Gateway')),
@@ -943,118 +936,138 @@ return view.extend({
 					[ `${rel.distribution || 'OpenWrt'} ${rel.version || ''}`.trim(), E('span', { 'data-tip': rel.revision || null }, [ owRev || '-' ]) ]
 				])),
 				E('div', { 'class': 'u-dsep' }),
-				tabs ? E('div', { 'class': 'u-wtabs' }, conns.map((w) => E('button', {
-					'type': 'button', 'class': `u-wtab${w.name == sel ? ' on' : ''}`, 'aria-pressed': String(w.name == sel),
-					'data-tip': w.online ? _('Online') : w.status || null,
-					'click': () => { this.wanSel = w.name; this.draw(); }
-				}, [ data.netLabel(w.name) ]))) : '',
 				E('div', {}, cui.kv([
 					/* the ISP (logo and name) in place of the globe and interface, once known */
-					[ E('a', { 'class': 'u-dwan', 'href': L.url('admin/settings/internet'), 'click': (ev) => { if (ui && selUp) { ev.preventDefault(); this.ispPanel(); } },
-						'data-tip': selIface && selIsp ? `${data.netLabel(selIface.interface)} · AS${+selIsp.asn}` : null },
-						selIface && selIsp ? [ this.ispTag(selIsp) ] : [ cui.icon('globe'), selIface ? data.netLabel(selIface.interface) : _('Internet') ]),
-						selUp ? (selIface ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]))
-							: E('span', { 'class': 'u-mw-v' }, [
-								data.chip(selW.online ? _('Online')
-									: selW.status == 'connecting' || selW.status == 'disconnecting' ? _('Connecting') : _('Offline'),
-									selW.online ? 'ok' : selW.status == 'connecting' || selW.status == 'disconnecting' ? 'warn' : 'bad'),
-								mw.isPrimary(selW.name) ? data.chip(_('Primary'), 'info') : '',
-								mw.isActive(selW.name) ? data.chip(_('Active'), 'ok') : ''
-							]) ],
-					[ _('IPv4 Address'), this.addr(selIp4, 4) ],
-					[ _('IPv6 Address'), this.addr(selIp6, 6, true) ],
+					[ E('a', { 'class': 'u-dwan', 'href': L.url('admin/settings/internet'), 'click': (ev) => { if (ui) { ev.preventDefault(); this.ispPanel(); } },
+						'data-tip': ui && isp ? `${data.netLabel(ui.interface)} · AS${+isp.asn}` : null },
+						ui && isp ? [ this.ispTag(isp) ] : [ cui.icon('globe'), ui ? data.netLabel(ui.interface) : _('Internet') ]),
+						ui ? this.ispEl : E('span', { 'class': 'u-bad' }, [ _('Offline') ]) ],
+					[ _('IPv4 Address'), this.addr(ip4, 4) ],
+					[ _('IPv6 Address'), this.addr(ip6, 6, true) ],
 					[ this.monthly ? _('Monthly Data Usage') : since ? _('Data Usage since %s').format(since) : _('Data Usage'),
-						!selUp ? E('span', { 'data-tip': _('The bandwidth monitor totals cover the whole router, not a single WAN.') }, [ '-' ]) :
-							haveNlbw ? E('span', { 'data-tip': _('Traffic to and from outside the local networks in the current bandwidth monitor period (nlbwmon).') }, [ data.fmtBytes(usage) ]) : '-' ],
-					this.testing && selUp ? [ _('Speed Test'), this.speed.values ] :
-						selUp ? [ _('Throughput'), E('span', { 'data-tip': this.dev ? _('Live, from the hardware counters of %s (%s)').format(this.dev.name, this.dev.label) : null }, [ this.liveEl ]) ]
-							: [ _('Throughput'), this.wanRateEl ]
+						haveNlbw ? E('span', { 'data-tip': _('Traffic to and from outside the local networks in the current bandwidth monitor period (nlbwmon).') }, [ data.fmtBytes(usage) ]) : '-' ],
+					this.testing ? [ _('Speed Test'), this.speed.values ] :
+						[ _('Throughput'), E('span', { 'data-tip': this.dev ? _('Live, from the hardware counters of %s (%s)').format(this.dev.name, this.dev.label) : null }, [ this.liveEl ]) ]
 				])),
-				selUp && (this.dev || this.testing) ? this.sparkEl : '',
-				selUp && this.testing ? this.speed.info : '',
-				selUp ? this.latency.bar : '',
-				selUp ? this.speed.node : ''
+				this.dev || this.testing ? this.sparkEl : '',
+				this.testing ? this.speed.info : '',
+				this.latency.bar,
+				this.speed.node
 			]),
-			this.hwCard,
-			s.radios.length ? E('section', { 'class': 'u-box u-console' }, [
+			health: this.hwCard,
+			mwan: this.mwCard,
+			wifi: s.radios.length ? E('section', { 'class': 'u-box u-console' }, [
 				E('a', { 'class': 'u-kv u-wspeed-h', 'href': L.url('admin/settings/wifi') }, [ E('span', {}, [ _('Default WiFi Speeds') ]),
 					E('span', {}, [ _('Per Radio'), cui.icon('chevron-right') ]) ]),
 				E('div', { 'class': 'u-wspeed-l' }, [ _('Channel Widths (MHz)') ]),
 				...s.radios.map(widths)
 			]) : '',
-			this.qosCard(),
-			E('button', { 'type': 'button', 'class': 'u-link u-dlink', 'click': () => dashw.customize(this) }, [ _('Dashboard Widgets') ])
+			qos: this.qosCard()
+		};
+		const { order, off } = this.cardState();
+		const shown = order.filter((k) => cards[k] && off.indexOf(k) < 0);
+
+		dom.content(this.console, [
+			...shown.map((k) => cards[k]),
+			E('div', { 'class': 'u-dacts' }, [
+				E('button', { 'type': 'button', 'class': 'u-link u-dlink', 'click': () => this.cardPanel() }, [ _('Dashboard Cards') ]),
+				E('button', { 'type': 'button', 'class': 'u-link u-dlink', 'click': () => dashw.customize(this) }, [ _('Dashboard Widgets') ])
+			])
 		]);
 
 		dashw.draw(this);
 		this.drawRouterHealth();
+		this.drawMultiWan();
 	},
 
-	/* live rates for the WANs the console tabs show besides the uplink */
-	pollWanRates() {
-		const up = this.snap?.uplink?.iface?.interface;
-		const conns = (this.mw?.configured ? this.mw.conns.filter((w) => w.enabled) : [])
-			.filter((w) => up && w.name != up && `${w.name}_6` != up);
-		const devs = conns.map((w) => {
-			const i = (this.snap?.ifaces || []).filter((x) => x.interface == w.name)[0];
+	/* which console cards are shown, in order (the Dashboard Cards panel) */
+	cardState() {
+		const st = cui.store('cortex.dash.cards') || {};
+		const order = (Array.isArray(st.order) ? st.order : []).filter((k) => CARDS[k]);
+		const off = (Array.isArray(st.off) ? st.off : []).filter((k) => CARDS[k]);
 
-			return i?.l3_device || i?.device || null;
-		});
+		Object.keys(CARDS).forEach((k) => { if (order.indexOf(k) < 0) order.push(k); });
 
-		if (!devs.some(Boolean))
-			return;
-
-		Promise.all(devs.map((d) => d ? data.devStatus(d) : null)).then((all) => {
-			const now = Date.now(), prev = this.wanPrev || {};
-
-			this.wanRate = this.wanRate || {};
-			conns.forEach((w, i) => {
-				const d = devs[i], st = all[i], rx = st?.statistics?.rx_bytes, tx = st?.statistics?.tx_bytes;
-
-				if (!d || rx == null || tx == null)
-					return;
-				const p = prev[d];
-
-				if (p && now > p.t)
-					this.wanRate[w.name] = [ Math.max(0, (rx - p.rx) / ((now - p.t) / 1000)), Math.max(0, (tx - p.tx) / ((now - p.t) / 1000)) ];
-				prev[d] = { t: now, rx, tx };
-			});
-			this.wanPrev = prev;
-
-			if (this.wanRateEl && this.wanSel)
-				dom.content(this.wanRateEl, this.rateText(this.wanSel));
-		});
+		return { order, off };
 	},
 
-	rateText(n) {
-		const r = this.wanRate?.[n];
+	/* the console-card picker: show/hide and reorder, like the widgets drawer */
+	cardPanel() {
+		const panel = this.cpanel ??= new cui.Panel({});
+		const save = (order, off) => { cui.store('cortex.dash.cards', { order, off }); this.draw(); panel.draw(); };
+		const move = (k, d) => {
+			const { order, off } = this.cardState();
+			const i = order.indexOf(k);
 
-		return r ? [ E('span', { 'class': 'u-down' }, [ `↓ ${data.fmtRate(r[0])}` ]), ' ',
-			E('span', { 'class': 'u-up' }, [ `↑ ${data.fmtRate(r[1])}` ]) ] : '-';
+			if (i + d < 0 || i + d >= order.length)
+				return;
+			order.splice(i, 1);
+			order.splice(i + d, 0, k);
+			save(order, off);
+		};
+
+		const render = () => {
+			const { order, off } = this.cardState();
+			const st = cui.store('cortex.dash.cards') || {};
+
+			return E('div', { 'class': 'u-wpanel' }, [
+				cui.section(null, E('div', { 'class': 'u-wlist' }, order.map((k) => E('div', { 'class': 'u-wpick' }, [
+					E('button', { 'type': 'button', 'class': 'u-wgrip', 'aria-label': _('Move %s (arrow keys)').format(CARDS[k]),
+						'keydown': (ev) => { if (/^Arrow(Up|Down)$/.test(ev.key)) { ev.preventDefault(); move(k, ev.key == 'ArrowUp' ? -1 : 1); } } }),
+					E('label', { 'class': 'u-check' }, [
+						E('input', { 'type': 'checkbox', 'checked': off.indexOf(k) < 0 ? '' : null,
+							'change': (ev) => {
+								const o = off.slice();
+
+								if (ev.target.checked) {
+									const i = o.indexOf(k);
+									if (i >= 0) o.splice(i, 1);
+								}
+								else
+									o.push(k);
+								save(order, o);
+							} }),
+						E('span', {}, [ CARDS[k] ]) ])
+				])))),
+				cui.note(_('The Internet card keeps its place at the top of the column. Choices are kept in this browser.')),
+				E('div', { 'class': 'u-wfoot' }, [ E('button', { 'type': 'button', 'class': 'u-link u-wrestore',
+					'disabled': !st.order && !st.off ? '' : null,
+					'click': () => { cui.store('cortex.dash.cards', null); this.draw(); panel.draw(); } }, [ _('Restore Default') ]) ])
+			]);
+		};
+
+		panel.open(_('Dashboard Cards'), [ { id: 'cards', icon: 'layout-grid', label: _('Dashboard Cards'), render } ], 'cards');
 	},
 
-	/* the other WANs' ISP names: once per WAN set, asked again while a lookup runs */
-	loadWanIsp(names) {
-		const key = names.join(',');
+	/* Multi-WAN card in the console column (mwan3, only when configured) */
+	drawMultiWan() {
+		const mw = this.mw;
+		const show = !!(mw && mw.configured);
 
-		if (key == this.ispWKey)
+		if (!this.mwCard)
 			return;
-		this.ispWKey = key;
-		this.ispW = {};
-		if (!names.length)
+		this.mwCard.hidden = !show;
+		if (!show)
 			return;
 
-		const ask = () => L.resolveDefault(callIspWans(names), null).then((w) => {
-			if (w)
-				this.ispW = w.wans || {};
-			this.draw();
-			return w;
-		});
-
-		ask().then((w) => {
-			if (Object.values(w?.wans || {}).some((x) => x.pending))
-				window.setTimeout(ask, 12000);
-		});
+		dom.content(this.mwBody, [
+			E('div', { 'class': 'u-kv' }, [ E('span', {}, [ _('Mode') ]), E('span', {}, [ mwan3.MODE[mw.mode] || mw.mode ]) ]),
+			...mw.conns.filter((w) => w.enabled).map((w) => E('div', { 'class': 'u-kv' }, [
+				E('span', {}, [ data.netLabel(w.name) ]),
+				E('span', { 'class': 'u-mw-v' }, [
+					data.chip(w.online ? _('Online')
+						: w.status == 'connecting' || w.status == 'disconnecting' ? _('Connecting') : _('Offline'),
+						w.online ? 'ok' : w.status == 'connecting' || w.status == 'disconnecting' ? 'warn' : 'bad'),
+					mw.isPrimary(w.name) ? data.chip(_('Primary'), 'info') : '',
+					mw.isActive(w.name) ? data.chip(_('Active'), 'ok') : ''
+				])
+			])),
+			mw.pbr?.installed ? E('div', { 'class': 'u-kv' }, [
+				E('span', {}, [ _('Policy routing') ]),
+				E('span', {}, [ mw.pbr.enabled ? (mw.pbr.running ? _('Running') : _('Enabled')) : _('Off') ])
+			]) : '',
+			E('div', { 'class': 'u-slinks' }, [ E('a', { 'href': L.url('admin/settings/internet') }, [ _('Manage Multi-WAN') ]) ])
+		]);
 	},
 
 	/* Router health card in the console column: CPU and memory with

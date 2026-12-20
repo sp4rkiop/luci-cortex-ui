@@ -28,10 +28,16 @@ const NAME = /^[A-Za-z0-9_]{1,15}$/;
 const MODE = { failover: _('Failover'), balance: _('Load balance'), off: _('Primary only') };
 const PBR_PROTO = [ [ '', _('Any') ], [ 'tcp', 'TCP' ], [ 'udp', 'UDP' ], [ 'tcp udp', _('TCP and UDP') ], [ 'icmp', 'ICMP' ] ];
 
-/* the (i) bubble that carries a block's description instead of showing it */
+let helpId = 0;
+
+/* the (i) trigger that opens a block's description as a popover, which the
+   top layer draws and nothing can clip (the set.Form help pattern) */
 function infoTip(text) {
-	return E('button', { 'type': 'button', 'class': 'u-help-trigger', 'data-tip': text,
-		'aria-label': _('Help') }, [ data.icon('info') ]);
+	const id = `u-help-${++helpId}`;
+	const hint = E('div', { 'class': 'u-fhelp', 'id': id, 'popover': 'auto' }, [ text ]);
+
+	return [ E('button', { 'type': 'button', 'class': 'u-help-trigger', 'popovertarget': id,
+		'aria-label': _('Help') }, [ data.icon('info') ]), hint ];
 }
 
 let haveP;
@@ -507,7 +513,7 @@ return baseclass.extend({
 				E('div', { 'class': `u-sinfo${stTxt[0] == 'triangle-alert' ? ' warn' : ''}` }, [ data.icon(stTxt[0]), E('span', {}, [ stTxt[1] ]) ]),
 				E('div', { 'class': 'u-form' }, [
 					E('div', { 'class': 'u-frow' }, [
-						E('div', { 'class': 'u-flabel' }, [ _('Mode'), infoTip(modeTip) ]),
+						E('div', { 'class': 'u-flabel' }, [ _('Mode'), ...infoTip(modeTip) ]),
 						E('div', { 'class': 'u-fctl' }, [ sel ])
 					]),
 					E('div', { 'class': 'u-mw-tbl' }, [ table ]),
@@ -632,7 +638,7 @@ return baseclass.extend({
 			dom.content(body, [
 				E('div', { 'class': 'u-form' }, [
 					E('div', { 'class': 'u-frow' }, [
-						E('div', { 'class': 'u-flabel' }, [ _('Policy routing'), infoTip(_('Send chosen devices, destinations or ports through a specific WAN; "Ignore" excludes them. With strict enforcement (the default), matching traffic is dropped while the target WAN is down.')) ]),
+						E('div', { 'class': 'u-flabel' }, [ _('Policy routing'), ...infoTip(_('Send chosen devices, destinations or ports through a specific WAN; "Ignore" excludes them. With strict enforcement (the default), matching traffic is dropped while the target WAN is down.')) ]),
 						E('div', { 'class': 'u-fctl' }, [ sw ])
 					]),
 					E('div', { 'class': 'u-mw-tbl' }, [ table ]),

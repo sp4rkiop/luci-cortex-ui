@@ -296,10 +296,8 @@ return view.extend({
 		const mwWans = [ ...new Set([ ...wanNames, ...((mw?.conns || []).filter((w) => w.enabled).map((w) => w.name)) ]) ];
 		const reloadMw = () => mwan3.status().then((m) => { this.mw = m; this.list(); });
 
-		/* Gateway Ports: a tile per port (active / WAN / disconnected, the
-		   uplink marked) above the table, whose Connection cell names the
-		   provider on WAN ports */
-		const upDev = gw?.iface?.l3_device || gw?.iface?.device || null;
+		/* Gateway Ports: a tile per port (active / WAN / disconnected) above the
+		   table, whose Connection cell names the provider on WAN ports */
 		const tileCls = (p) => p.up ? (wanOf(p.device).length ? 'u-gp-w' : 'u-gp-on') : 'u-gp-off';
 		const tileNo = (p) => p.label.replace(/^.*?(\d+)(?!.*\d)/, '$1') || p.label;
 		const portTip = (p) => {
@@ -314,14 +312,11 @@ return view.extend({
 			return E('span', { 'class': 'u-isp' }, [ isp.asn ? img : '', isp.name ]);
 		};
 		const portTiles = E('div', { 'class': 'u-gp-tiles' }, [
-			...portRows.map((p) => E('span', { 'class': `u-gp-t ${tileCls(p)}${p.device == upDev ? ' up' : ''}`,
-				'data-tip': portTip(p) },
-				[ tileNo(p) ])),
+			...portRows.map((p) => E('span', { 'class': `u-gp-t ${tileCls(p)}`, 'data-tip': portTip(p) }, [ tileNo(p) ])),
 			E('div', { 'class': 'u-gp-leg' }, [
 				E('span', { 'class': 'u-gp-l u-gp-on' }, [ _('Active') ]),
 				E('span', { 'class': 'u-gp-l u-gp-w' }, [ _('WAN') ]),
-				E('span', { 'class': 'u-gp-l u-gp-off' }, [ _('Disconnected') ]),
-				E('span', { 'class': 'u-gp-l up' }, [ '^', _('Uplink') ])
+				E('span', { 'class': 'u-gp-l u-gp-off' }, [ _('Disconnected') ])
 			])
 		]);
 
