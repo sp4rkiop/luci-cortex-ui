@@ -142,7 +142,7 @@ asset_api() { # asset_api <release.json> <exact name> <package>
 			q = index(c[i], "\"")
 			f = substr(c[i], 1, q - 1)
 			if (f != name && f !~ ("^" pkg "-[0-9].*\\.apk$")) continue
-			/* the asset url sits before its name: take the last one there */
+			# the asset url sits before its name: take the last one there
 			prev = c[i - 1]
 			url = ""
 			while ((p = index(prev, "\"url\":\"")) > 0) {
