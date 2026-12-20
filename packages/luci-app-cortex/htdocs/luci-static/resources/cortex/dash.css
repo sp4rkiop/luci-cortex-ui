@@ -16,7 +16,7 @@
 .u-dash .u-console .u-chain-l { flex: 1 1 auto; margin: 0 4px; border-top-color: var(--u-blue); }
 .u-dash .u-console .u-chain-i .cx-icon { width: 18px; height: 18px; color: var(--u-blue); }
 .u-dash .u-console .u-kv { min-height: 28px; }
-.u-mw-v { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.u-mw-v { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 /* the console column's two links, side by side */
 .u-dacts { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .u-dash .u-console .u-kv > :first-child { color: var(--u-t1); }
