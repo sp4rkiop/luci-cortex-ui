@@ -676,6 +676,12 @@ users lose nothing. Easy to reverse.
         no overflow at 1280/390, zero console/network errors).
       - Skipped: the picker and popovers were not exercised on the main router
         beyond rendering; release still holds older apks.
+    - **r47 chip alignment (2026-12-20, commit `7db3906`).** The Multi-WAN
+      card's value column right-aligns its text (`.u-kv > :last-child`), but the
+      chip group stretched and sat left inside it; `.u-mw-v` now justifies
+      flex-end, so Mode / WAN / WANB / Policy routing all end at the same right
+      edge (measured 350 px inside a 363 px card on the main router, r47
+      installed, configs md5-identical, no overflow, zero console errors).
     - **Not exercised:** real per-flow load-balance distribution or failover
       under live traffic on a real second uplink (dummy WANB has no gateway;
       config/status/UI verified only); strict-enforcement traffic drop;
