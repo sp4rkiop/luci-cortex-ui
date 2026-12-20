@@ -705,17 +705,23 @@ users lose nothing. Easy to reverse.
     are now `[t, avg, min, max, loss%, sent, lost]` (`latency.uc`), and
     `dashboard.js` picks the best target per bucket by exact `lost/sent` and
     sums `sent`/`lost` for both the card and per-target panel availability
-    (zero-probe/null points skipped). The card and ISP panel show only
+    (zero-probe points skipped). The card and ISP panel show only
     percentages (no suffix/range labels); the card tooltip is time-agnostic
     ("last 24 hours or since the last reboot"). Verified: `cortex-latency`
     ucode tests 155 passed / 0 failed on 2026.07.09, JS syntax + uptime math
     assertions; built r50/r6 apks installed on the 25.12.6 VM — dashboard card
     showed the ISP and `100.00%` with no `· ...` suffix, latency strip showed 3
     targets, ISP panel showed `Internet Uptime` / `Availability` without range
-    labels, only the pre-existing `/cgi-bin/cgi-exec` 404 in console. Skipped:
-    hardware-router check (lab SSH unreachable while Ethernet is disconnected;
-    main router left read-only). Release manifest still points at the prior
-    published assets until republished.
+    labels, only the pre-existing `/cgi-bin/cgi-exec` 404 in console.
+    Installed on the main router 2026-12-20 (r5→r6, r49→r50 in one apk
+    transaction; configs md5 identical, ping OK, routes unchanged, uptime
+    continuous): read-only check showed the Internet card row with the ISP and
+    `100.00%` with the time-agnostic tooltip, no suffix, ISP panel
+    `Internet Uptime` / `Availability`
+    values without range labels, 390 px no overflow, zero console/network
+    errors. Skipped: lab router check (SSH unreachable while Ethernet is
+    disconnected). Release manifest still points at the prior published assets
+    until republished.
 
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
