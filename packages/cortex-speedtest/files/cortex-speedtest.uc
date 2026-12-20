@@ -178,6 +178,35 @@ function route(addr) {
 	};
 }
 
+/*
+ * The egress of an mwan3 WAN: its device, source address and default gateway
+ * from netifd. "ip route get" answers from the main table (the default route),
+ * so under "mwan3 use <wan>" it names the wrong WAN; netifd's interface status
+ * has the WAN's own l3_device, IPv4 address and route nexthop. ubus is a unix
+ * socket, so the mwan3 wrapper does not bind it. Returns null when the
+ * interface is unknown; the caller falls back to route().
+ */
+function wan_egress(wan) {
+	if (!match(wan, WAN))
+		return null;
+
+	const p = fs.popen(`ubus call network.interface.${shq(wan)} status 2>/dev/null`, 'r');
+	const body = p ? p.read('all') : '';
+
+	p?.close();
+
+	let s = null;
+
+	try { s = json(body ?? ''); } catch (e) { s = null; }
+
+	if (type(s) != 'object')
+		return null;
+
+	const gw = (s.route || []).filter((r) => r.target == '0.0.0.0' && +r.mask == 0)[0]?.nexthop;
+
+	return { iface: s.l3_device || s.device || null, gateway: gw ?? null, src: (s['ipv4-address'] || [])[0]?.address ?? null };
+}
+
 function fetch_servers() {
 	const p = fs.popen(`curl -sS --max-time 10 -A ${shq(UA)} ${shq(SERVERS_URL)} 2>/dev/null`);
 	const text = p ? p.read('all') : '';
@@ -274,7 +303,8 @@ function cmd_run(o) {
 	S.server = { id: best.s.id, name: best.s.name, sponsor: best.s.sponsor, country: best.s.country, cc: best.s.cc, distance: best.s.distance };
 
 	const peer = sock.peername();
-	const r = peer?.address ? route(peer.address) : {};
+	/* a WAN test records that WAN's own egress (netifd), not the main table's */
+	const r = (o.wan && wan_egress(o.wan)) || (peer?.address ? route(peer.address) : {});
 
 	S.iface = r.iface;
 	S.gateway = r.gateway;

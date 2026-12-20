@@ -232,10 +232,10 @@ return view.extend({
 		]);
 
 		/* a speed test borrows the throughput row and its sparkline; on a
-		   multi-WAN router it runs on the selected WAN tab and is labelled
-		   with that WAN's ISP */
+		   multi-WAN router it runs on the selected WAN tab and shows that
+		   WAN's own last result */
 		this.speed = speedtest.widget({ onMode: (on) => this.testMode(on), onLive: (st) => { this.testSt = st; },
-			wan: () => this.wanSel, ispOf: (wan) => this.ispNameOf(wan) });
+			wan: () => this.wanSel });
 		this.speed.load();
 		this.chartBody = E('div', { 'class': 'u-chart-box' });
 		this.healthEl = E('div', { 'class': 'u-dhealth-box', 'hidden': '' });
@@ -705,22 +705,6 @@ return view.extend({
 		}), 3000);
 	},
 
-	/* the ISP name of a WAN (mwan3 group or interface): the uplink's from
-	   cortex.isp status, another WAN's from the looked-up wans map */
-	ispNameOf(wan) {
-		if (!wan)
-			return null;
-
-		const up = this.snap?.uplink?.iface?.interface;
-
-		if (wan == up || `${wan}_6` == up || `${wan}6` == up)
-			return this.isp?.enabled && this.isp.name ? this.isp.name : null;
-
-		const w = [ wan, `${wan}_6`, `${wan}6` ].map((n) => this.ispW?.[n]).filter((x) => x?.name)[0];
-
-		return w?.name || null;
-	},
-
 	/*
 	 * Reachability from the latency probes over the stored history (at most
 	 * 24 h; it is kept in RAM, so it starts again at each boot): per 5-minute
@@ -997,6 +981,9 @@ return view.extend({
 			if (!conns.some((w) => w.name == this.wanSel))
 				this.wanSel = (conns.filter((w) => isUp(w.name))[0] || conns[0])?.name || null;
 			this.latency.selectWan(this.wanSel);
+			/* the speed-test button shows the selected WAN's own last result */
+			if (this.speed && !this.testing)
+				this.speed.setWan();
 		}
 
 		const sel = this.wanSel;

@@ -32,6 +32,8 @@ const callSetSchedule = rpc.declare({ object: 'cortex.speedtest', method: 'set_s
 	params: [ 'enabled', 'interval', 'hours', 'time', 'weekday' ], expect: { '': {} } });
 
 const POLL_MS = 400;
+/* how many history results the widget keeps, to find the selected WAN's last */
+const HIST = 50;
 const PHASE = {
 	start: _('Starting'),
 	select: _('Finding a server'),
@@ -69,8 +71,8 @@ function path(r) {
 }
 
 const Widget = baseclass.extend({
-	/* o: { onMode(testing), onLive(st), wan(): the mwan3 WAN name to test on,
-	   ispOf(wan): the ISP name of a WAN, for labelling a result } */
+	/* o: { onMode(testing), onLive(st), wan(): the mwan3 WAN name to test on;
+	   its last result is what the button shows when set } */
 	__init__(o) {
 		this.o = o || {};
 		this.testing = false;
@@ -91,11 +93,12 @@ const Widget = baseclass.extend({
 
 	/* resolves once the object answered; the widget stays hidden without it */
 	load() {
-		return Promise.all([ callStatus().catch(() => null), callHistory(1).catch(() => null) ]).then(([ st, h ]) => {
+		return Promise.all([ callStatus().catch(() => null), callHistory(HIST).catch(() => null) ]).then(([ st, h ]) => {
 			if (!st) return false;
 
 			this.node.hidden = false;
-			this.last = (h || [])[0] || null;
+			this.hist = h || [];
+			this.last = this.lastRec();
 			this.st = st;
 
 			if (st.state == 'running')
@@ -105,6 +108,23 @@ const Widget = baseclass.extend({
 
 			return true;
 		});
+	},
+
+	/* the newest result to show: the selected WAN's own last test when a WAN
+	   is selected (the dashboard's tabs), else the overall newest */
+	lastRec() {
+		const w = this.o.wan?.();
+
+		if (!w)
+			return (this.hist || [])[0] || null;
+
+		return (this.hist || []).filter((r) => r.wan == w)[0] || null;
+	},
+
+	/* the dashboard switched WAN tab: re-point the shown result at that WAN */
+	setWan() {
+		this.last = this.lastRec();
+		this.draw();
 	},
 
 	press() {
@@ -158,8 +178,9 @@ const Widget = baseclass.extend({
 					this.timer = window.setTimeout(() => this.poll(), POLL_MS);
 			}
 			else if (st.state == 'done') {
-				return callHistory(1).then((h) => {
-					this.last = (h || [])[0] || this.last;
+				return callHistory(HIST).then((h) => {
+					this.hist = h || this.hist;
+					this.last = this.lastRec() || this.last;
 					this.say(_('Speed test finished: download %s, upload %s, latency %s ms.').format(mbps(st.down), mbps(st.up), st.latency ?? '-'));
 					this.back = window.setTimeout(() => this.leave(), 15000);
 				});
@@ -176,16 +197,6 @@ const Widget = baseclass.extend({
 	say(text) {
 		dom.content(this.sr, text);
 		this.spoken = Date.now();
-	},
-
-	/* the WAN a test ran on, named by its ISP when known (the dashboard
-	   supplies ispOf), else by the interface label — so a result says which
-	   connection it measured */
-	wanTag(w) {
-		if (!w)
-			return null;
-
-		return this.o.ispOf?.(w) || data.netLabel(w);
 	},
 
 	/* the throughput row's value while testing: ↓ / ↑ */
@@ -210,23 +221,20 @@ const Widget = baseclass.extend({
 
 		if (this.testing) {
 			const prov = st.server ? (st.server.sponsor && st.server.name ? _('%s to %s').format(st.server.sponsor, st.server.name) : server(st.server)) : null;
-			const where = this.wanTag(st.wan || this.o.wan?.() || null);
 
 			this.o.onLive?.(st);
 			dom.content(this.info, st.state == 'failed' ? [ E('span', { 'class': 'u-bad' }, [ _('Speed Test Failed') ]), st.error ? ` · ${st.error}` : '' ] :
 				st.state == 'cancelled' ? [ _('Cancelled') ] :
-				prov ? [ _('Speed Test Provider: %s').format(prov) + (where ? ` · ${where}` : '') ] :
-					[ `${PHASE[st.phase] || PHASE.start}…${where ? ` · ${where}` : ''}` ]);
+				prov ? [ _('Speed Test Provider: %s').format(prov) ] : [ `${PHASE[st.phase] || PHASE.start}…` ]);
 		}
 
 		dom.content(this.button, run ? [ data.icon('x'), _('Cancel') ] : this.testing ? [ _('Close') ] : [ data.icon('gauge'), _('ISP Speed Test') ]);
 		this.button.classList.toggle('run', run);
 
 		const l = this.last;
-		const where = this.wanTag(l?.wan);
 
 		const what = !l ? _('No speed test yet') : l.error ? _('Last test %s failed').format(ago(l.time)) :
-			`${_('Last tested %s').format(ago(l.time))} (${when(l.time)}) · ↓ ${short(l.down)} ↑ ${short(l.up)} Mbps${where ? ` · ${where}` : ''}`;
+			`${_('Last tested %s').format(ago(l.time))} (${when(l.time)}) · ↓ ${short(l.down)} ↑ ${short(l.up)} Mbps`;
 
 		dom.content(this.lastLine, what);
 		this.button.toggleAttribute('data-tip', !this.testing);
