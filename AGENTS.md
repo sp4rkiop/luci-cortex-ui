@@ -723,6 +723,35 @@ users lose nothing. Easy to reverse.
     disconnected). Release manifest still points at the prior published assets
     until republished.
 
+33. **Per-WAN latency + mwan3 ISP lookup (2026-12-20, branch
+    `feat/per-wan-latency-isp`, cortex-common r4, cortex-latency r7,
+    luci-app-cortex r53).** When mwan3 is configured, `cortex-latency` probes
+    each active WAN's targets through `mwan3 use <iface>` (short-lived `once`
+    workers, per-WAN state/history under `/tmp/cortex-latency/hist-wan/<wan>/`)
+    and `cortex.latency status` exposes `wans`; `history` takes an optional
+    `wan`. The dashboard latency drawer gains a WAN selector (multi-WAN), 24h
+    history keyed by WAN, and never falls back to the default route's values
+    for a failed WAN; the Internet table's Latency column prefers per-WAN
+    probes. `cortex.isp wans` looks up other WANs via `mwan3 use <iface> curl`
+    (cache `isp-mwan3-<iface>.json`); without mwan3 both paths stay on the
+    default route/device path. Two gotchas fixed: (1) an rpcd ucode plugin
+    (`cortex-isp.uc`) cannot call the mwan3 ubus object because mwan3 is hosted
+    by the same rpcd - it deadlocks until timeout and fell back to the device
+    lookup. Build groups from UCI (`mwan.groups()`) and rely on
+    `network.interface dump` for `up` instead. (2) `rpc.declare` with
+    `expect: { wans: {} }` unwraps to the inner map, so assign the reply
+    directly (`this.ispW = w`). Verified 2026-12-20: host tests (common 52/0,
+    latency 183/0, fake-mwan3 `run.sh`), `check-ucode.sh` compiles, JS syntax;
+    built and installed on the main router (config md5s unchanged, rpcd
+    reloaded, ping/routes OK): `cortex.isp wans` returns Jio AS55836 for wanb
+    while the primary stays Airtel, `cortex.latency status` shows wan and wanb
+    with targets and history; dashboard WAN selector `WAN (Active)`/`WANB`
+    switches rows, details and 24H, Internet table shows Airtel/Jio and
+    per-WAN latency, 1280/390 px no overflow, zero console/network errors.
+    Skipped: lab router (SSH unreachable), a mwan3-less router (fake-mwan3 and
+    host tests only), and apply/save on the production router. Release manifest
+    not republished.
+
 ## 5. Hardware vs generic split (app) — strip executed 2026-12-18
 
 Established by tracing every `rpc.declare` object and device keyword across all
