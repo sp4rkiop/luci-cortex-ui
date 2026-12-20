@@ -153,7 +153,7 @@
 			"path": "cortex/set/vpn"
 		},
 		"depends": {
-			"acl": [ "luci-app-cortex" ]
+			"acl": [ "luci-app-cortex", "luci-proto-wireguard" ]
 		}
 	},
 	"admin/settings/security": {
