@@ -991,7 +991,21 @@ return view.extend({
 		return { order, off };
 	},
 
-	/* the console-card picker: show/hide and reorder, like the widgets drawer */
+	/* which console cards can render on this router (the picker lists only these) */
+	cardAvail() {
+		const s = this.snap || {};
+
+		return {
+			internet: true,
+			health: true,
+			mwan: !!(this.mw && this.mw.configured),
+			wifi: (s.radios || []).length > 0,
+			qos: this.haveSqm
+		};
+	},
+
+	/* the console-card picker: show/hide, and a Reorder mode with drag or
+	   arrow keys, exactly like the widgets drawer (dashw.customize) */
 	cardPanel() {
 		const panel = this.cpanel ??= new cui.Panel({});
 		const save = (order, off) => { cui.store('cortex.dash.cards', { order, off }); this.draw(); panel.draw(); };
@@ -1008,12 +1022,37 @@ return view.extend({
 
 		const render = () => {
 			const { order, off } = this.cardState();
+			const avail = this.cardAvail();
+			const list = order.filter((k) => avail[k]);
 			const st = cui.store('cortex.dash.cards') || {};
 
+			const drag = (ev) => {
+				const row = ev.currentTarget.parentNode, wrap = row.parentNode;
+				/* window listeners: moving the row in the DOM drops pointer capture */
+				const mv = (e) => wrap.insertBefore(row, [ ...wrap.children ].filter((x) => x != row && e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2)[0] || null);
+				const up = () => {
+					const next = [ ...wrap.children ].map((x) => x.dataset.k);
+
+					[ 'pointermove', 'pointerup', 'pointercancel' ].forEach((t) => window.removeEventListener(t, t == 'pointermove' ? mv : up));
+					row.classList.remove('drag');
+					if (next.join() != list.join()) {
+						const rest = order.filter((k) => !avail[k]);
+
+						order.splice(0, order.length, ...next, ...rest);
+						save(order, off);
+					}
+				};
+
+				ev.preventDefault();
+				row.classList.add('drag');
+				[ 'pointermove', 'pointerup', 'pointercancel' ].forEach((t) => window.addEventListener(t, t == 'pointermove' ? mv : up));
+			};
+
 			return E('div', { 'class': 'u-wpanel' }, [
-				cui.section(null, E('div', { 'class': 'u-wlist' }, order.map((k) => E('div', { 'class': 'u-wpick' }, [
-					E('button', { 'type': 'button', 'class': 'u-wgrip', 'aria-label': _('Move %s (arrow keys)').format(CARDS[k]),
-						'keydown': (ev) => { if (/^Arrow(Up|Down)$/.test(ev.key)) { ev.preventDefault(); move(k, ev.key == 'ArrowUp' ? -1 : 1); } } }),
+				cui.section(null, E('div', { 'class': `u-wlist${this.creorder ? ' on' : ''}` }, list.map((k) => E('div', { 'class': 'u-wpick', 'data-k': k }, [
+					this.creorder ? E('button', { 'type': 'button', 'class': 'u-wgrip', 'aria-label': _('Move %s (arrow keys)').format(CARDS[k]),
+						'pointerdown': drag,
+						'keydown': (ev) => { if (/^Arrow(Up|Down)$/.test(ev.key)) { ev.preventDefault(); move(k, ev.key == 'ArrowUp' ? -1 : 1); } } }) : '',
 					E('label', { 'class': 'u-check' }, [
 						E('input', { 'type': 'checkbox', 'checked': off.indexOf(k) < 0 ? '' : null,
 							'change': (ev) => {
@@ -1029,10 +1068,12 @@ return view.extend({
 							} }),
 						E('span', {}, [ CARDS[k] ]) ])
 				])))),
-				cui.note(_('The Internet card keeps its place at the top of the column. Choices are kept in this browser.')),
+				E('button', { 'type': 'button', 'class': 'u-link u-wreorder', 'click': () => { this.creorder = !this.creorder; panel.draw(); } },
+					[ this.creorder ? _('Done') : _('Reorder') ]),
+				cui.note(_('Choices are kept in this browser.')),
 				E('div', { 'class': 'u-wfoot' }, [ E('button', { 'type': 'button', 'class': 'u-link u-wrestore',
 					'disabled': !st.order && !st.off ? '' : null,
-					'click': () => { cui.store('cortex.dash.cards', null); this.draw(); panel.draw(); } }, [ _('Restore Default') ]) ])
+					'click': () => { cui.store('cortex.dash.cards', null); this.creorder = false; this.draw(); panel.draw(); } }, [ _('Restore Default') ]) ])
 			]);
 		};
 
