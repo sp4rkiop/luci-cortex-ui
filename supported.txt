@@ -3,9 +3,9 @@
 # release=<tag>      GitHub release tag holding the .apk assets
 # asset=<file>       a package .apk in that release
 supported=25.12.*
-release=v25.12-2026-12-20
-asset=luci-theme-cortex-1.0.0-r11.apk
-asset=luci-app-cortex-1.0.0-r59.apk
+release=v25.12-2026-12-21
+asset=luci-theme-cortex-1.0.0-r12.apk
+asset=luci-app-cortex-1.0.0-r64.apk
 asset=cortex-common-1.0-r4.apk
 asset=cortex-speedtest-1.1-r9.apk
 asset=cortex-latency-1.0-r7.apk
