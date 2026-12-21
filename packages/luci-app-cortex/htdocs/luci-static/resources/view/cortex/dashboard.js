@@ -211,7 +211,7 @@ return view.extend({
 		this.historyRequest = 0;
 		this.historyTime = new Intl.DateTimeFormat(undefined, data.DATETIME);
 		this.live = null;
-		this.last = {};
+		this.win = {};
 		this.samples = [];
 		this.tail = [];
 		this.hist = null;
@@ -388,7 +388,7 @@ return view.extend({
 		document.addEventListener('visibilitychange', () => {
 			window.clearTimeout(this.liveTimer);
 			/* the gap is not one sample: start the rates again */
-			this.last = {};
+			this.win = {};
 			if (document.hidden)
 				this.stopStream();
 			else {
@@ -410,7 +410,7 @@ return view.extend({
 	openStream() {
 		this.stopStream();
 		window.clearTimeout(this.streamTimer);
-		this.last = {};
+		this.win = {};
 		this.tOff = null;
 		this.streamPeriod = null;
 
@@ -454,7 +454,7 @@ return view.extend({
 
 			this.stream = null;
 			this.streamRetry = Date.now() + 30000;
-			this.last = {};
+			this.win = {};
 			this.runPoll();
 			this.streamTimer = window.setTimeout(() => {
 				if (!document.hidden && !this.stream)
@@ -511,16 +511,37 @@ return view.extend({
 		});
 	},
 
-	/* rates from two counter readings `t` ms apart, drawn at browser time `now` */
+	/* rates from the counter readings of the last second, drawn at browser
+	   time `now`: one 250 ms sample is too jittery to read, so the figures and
+	   the sparkline show the rate averaged over about a second */
 	count(n, t, rxb, txb, now, cd) {
-		const l = this.last[n];
+		const ring = this.win[n] ??= [];
 
-		this.last[n] = { t, rx: rxb, tx: txb };
+		ring.push({ t, rx: rxb, tx: txb });
 
-		if (!l || t <= l.t || rxb < l.rx || txb < l.tx)
+		/* the window base: the newest reading at least a second old, so the
+		   rate spans about a second; the ring keeps little more than that */
+		let w = ring[0];
+
+		for (let i = ring.length - 1; i >= 0; i--)
+			if (t - ring[i].t >= 1000) {
+				w = ring[i];
+				break;
+			}
+
+		while (ring.length > 1 && ring[0].t < w.t)
+			ring.shift();
+
+		if (rxb < w.rx || txb < w.tx) {
+			/* the counters went backwards (a reset): start the window again */
+			this.win[n] = [ { t, rx: rxb, tx: txb } ];
+			return;
+		}
+
+		if (w.t >= t)
 			return;
 
-		const dt = (t - l.t) / 1000, rx = (rxb - l.rx) * 8 / dt, tx = (txb - l.tx) * 8 / dt;
+		const dt = (t - w.t) / 1000, rx = (rxb - w.rx) * 8 / dt, tx = (txb - w.tx) * 8 / dt;
 
 		if (n == this.dev?.name) {
 			this.live = this.dev.facing ? [ tx, rx ] : [ rx, tx ];

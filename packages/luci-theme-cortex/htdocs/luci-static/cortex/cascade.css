@@ -2429,6 +2429,14 @@ body[data-page="admin-status-overview"] .cbi-title .label.notice:hover { opacity
 
 #view div[style] > svg line[style] { stroke: var(--cx-border-strong) !important; }
 
+/* Channel analysis: the 5 GHz channel numbers do not fit side by side on a
+   phone, so every other one is hidden, as the dashboard's band strip does.
+   The numbers are the y="15" texts the stock view appends to the graph; the
+   dBm labels carry an id and the SSID names sit in a nested group. */
+@media (max-width: 640px) {
+	div[data-tab$="5"] #channel_graph svg > text[y="15"]:nth-of-type(even) { visibility: hidden; }
+}
+
 /* Package manager and long lists */
 [data-page="admin-system-package-manager"] .controls {
 	display: flex;
