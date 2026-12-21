@@ -145,7 +145,9 @@ const Widget = baseclass.extend({
 
 			this.poll();
 		}, (e) => {
-			this.st = { state: 'failed', error: e.message };
+			/* raw ubus/rpc errors stay in the console, not the UI */
+			console.warn('speedtest start failed:', e);
+			this.st = { state: 'failed', error: _('Could not start the test.') };
 			this.draw();
 		});
 	},
